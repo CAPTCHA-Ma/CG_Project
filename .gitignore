@@ -1,0 +1,45 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+ENV/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# C++ / CMake build artifacts
+build/
+*.o
+*.so
+*.dll
+*.exe
+*.pdb
+
+# Processed assets & simulation / render outputs (preserve folder placeholders)
+assets/processed/*
+!assets/processed/.gitkeep
+outputs/*
+!outputs/.gitkeep
+
+# Video & high-dynamic-range render files
+*.mp4
+*.mov
+*.avi
+*.mkv
+*.exr
+
+# Blender backup and temporary files
+*.blend1
+*.blend2
+*.blend@
+
+# OS & IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo
