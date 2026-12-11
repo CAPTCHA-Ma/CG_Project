@@ -1,6 +1,6 @@
 import numpy as np
 
-def run_explicit(k=1000.0, dt=1.0 / 30.0, steps=60):
+def run_explicit(k=50000.0, dt=1.0 / 30.0, steps=60):
     x = 1.0
     v = 0.0
     max_abs_x = abs(x)
