@@ -1,0 +1,3 @@
+cupy-cuda12x>=14.2,<15
+nvidia-cuda-runtime-cu12==12.9.79
+nvidia-cuda-nvrtc-cu12==12.9.86

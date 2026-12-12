@@ -1,4 +1,4 @@
-"""Vertex Block Descent for tetrahedral soft bodies (NumPy CPU implementation)."""
+"""Vertex Block Descent for tetrahedral soft bodies with CPU and CUDA backends."""
 
 from dataclasses import dataclass
 from typing import Callable, Iterable, Optional
@@ -97,6 +97,19 @@ class ContactAccumulator:
 ContactBatchCallback = Callable[[Array, Array, ContactAccumulator, Array, float], None]
 
 
+def _add_cpu_contacts(vertices, x, previous, dt, gradient, hessian, collision, contact_batch):
+    if contact_batch is not None:
+        readonly_vertices = vertices.view()
+        readonly_vertices.flags.writeable = False
+        accumulator = ContactAccumulator(vertices, gradient, hessian)
+        contact_batch(x, readonly_vertices, accumulator, previous, dt)
+    if collision is not None:
+        for row, vertex in enumerate(vertices):
+            g, H = collision(int(vertex), x, previous, dt)
+            gradient[row] += _finite_array("collision gradient", g, (3,))
+            hessian[row] += _finite_array("collision Hessian", H, (3, 3))
+
+
 def _greedy_groups(tets: Array, vertex_count: int) -> list[Array]:
     neighbors = [set() for _ in range(vertex_count)]
     for tet in tets:
@@ -129,7 +142,11 @@ class VBD_Solver:
         damping: float = 0.0,
         min_j: Optional[float] = 1e-6,
         spd_relative_floor: float = 1e-8,
+        backend: str = "cpu",
+        cuda_dtype: str = "float32",
     ) -> None:
+        if backend not in ("cpu", "cuda"):
+            raise ValueError("backend must be 'cpu' or 'cuda'")
         rest = np.asarray(rest_positions, dtype=float)
         elements = np.asarray(tets)
         if rest.ndim != 2 or rest.shape[1] != 3 or not len(rest) or not np.isfinite(rest).all():
@@ -188,6 +205,12 @@ class VBD_Solver:
             self._fixed[self._indices(fixed, "fixed_vertices")] = True
         groups = _greedy_groups(self._tets, self.vertex_count) if color_groups is None else color_groups
         self._batches = self._build_batches(groups)
+        self.backend = backend
+        self._cuda = None
+        if backend == "cuda":
+            from .vbd_cuda import CudaSolver
+
+            self._cuda = CudaSolver(self, cuda_dtype)
 
     def _indices(self, values: Array, name: str) -> Array:
         values = np.asarray(values)
@@ -227,6 +250,8 @@ class VBD_Solver:
         return (points[:, 1:] - points[:, :1]).transpose(0, 2, 1) @ self._shape_gradients[:, 1:]
 
     def elastic_energy(self, positions: Array) -> float:
+        if self._cuda is not None and isinstance(positions, self._cuda.cp.ndarray):
+            positions = self._cuda.cp.asnumpy(positions)
         positions = _finite_array("positions", positions, (self.vertex_count, 3))
         return float(np.sum(self.material.energy(self._deformation(positions), self._volumes)))
 
@@ -274,18 +299,27 @@ class VBD_Solver:
         external_forces: Optional[Array] = None,
         collision: Optional[CollisionCallback] = None,
         contact_batch: Optional[ContactBatchCallback] = None,
+        device_contact: Optional[Callable] = None,
     ) -> tuple[Array, Array]:
         """Advance one step and return (positions, velocities) as new arrays.
 
         collision(i, x, x_previous, dt) supplies (energy_gradient, Hessian).
         contact_batch(x, vertices, accumulator, x_previous, dt) adds forces
         and energy Hessians through accumulator.add_force_hessian().
+        With backend="cuda", step returns CuPy arrays. The optional
+        device_contact(x, vertices, x_previous, dt) returns device arrays of
+        contact forces and energy Hessians for an entire batch.
         The shared position snapshots are read-only during each color pass.
         """
         if not np.isfinite(dt) or dt <= 0:
             raise ValueError("dt must be finite and strictly positive")
         if not isinstance(iterations, (int, np.integer)) or iterations < 1:
             raise ValueError("iterations must be a positive integer")
+        if self._cuda is not None:
+            return self._cuda.step(self, positions, velocities, dt, iterations, gravity,
+                                   external_forces, collision, contact_batch, device_contact)
+        if device_contact is not None:
+            raise ValueError("device_contact requires backend='cuda'")
         shape = (self.vertex_count, 3)
         previous = _finite_array("positions", positions, shape).copy()
         previous.flags.writeable = False
@@ -334,16 +368,8 @@ class VBD_Solver:
                     elastic_g += (self.damping / dt) * self._volumes[batch.elements, None] * damping_g
                 np.add.at(gradient, batch.rows, elastic_g)
                 np.add.at(hessian, batch.rows, elastic_h)
-                if contact_batch is not None:
-                    readonly_vertices = vertices.view()
-                    readonly_vertices.flags.writeable = False
-                    accumulator = ContactAccumulator(vertices, gradient, hessian)
-                    contact_batch(snapshot, readonly_vertices, accumulator, previous, dt)
-                if collision is not None:
-                    for row, vertex in enumerate(vertices):
-                        contact_g, contact_h = collision(int(vertex), snapshot, previous, dt)
-                        gradient[row] += _finite_array("collision gradient", contact_g, (3,))
-                        hessian[row] += _finite_array("collision Hessian", contact_h, (3, 3))
+                _add_cpu_contacts(vertices, snapshot, previous, dt, gradient, hessian,
+                                  collision, contact_batch)
 
                 delta = self._solve_local(gradient, hessian)
                 delta = self._limit_inversion(delta, batch, J, dJ)

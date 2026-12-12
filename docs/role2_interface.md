@@ -1,16 +1,50 @@
 # VBD 四面体弹性求解器
 
-这是角色 2 交付的 Python / NumPy CPU 实现。`VBD_Solver.step()` 接收一个时间步开始时的位置和速度，执行若干轮顶点块下降，返回新的位置和速度数组。支持四面体软体、重力、逐顶点外力、固定点、Rayleigh 阻尼、局部矩阵正定修正及四面体翻转保护。
+`VBD_Solver` 支持 NVIDIA CUDA 和 NumPy 两种后端。每次调用 `step()` 推进一个时间步，返回新位置和速度。两个后端都支持四面体软体、重力、逐顶点外力、固定点、Rayleigh 阻尼、局部矩阵正定修正及四面体翻转保护。
 
-## 运行测试
+## 在实时 Demo 中启用 CUDA
 
-使用 Python 3.9 或更新版本，并安装 NumPy。进入本目录后运行：
+在已安装 NVIDIA 驱动的机器上，用 Python 3.10 或更新版本执行：
 
 ```powershell
-python -B -m unittest discover -s tests -p test_vbd_solver.py -v
+python -m pip install -r requirements-cuda.txt
+python -B -m unittest discover -s tests -p "test_vbd*.py" -v
+python -B -m scripts.benchmark_vbd
 ```
 
-测试涵盖五种变形状态下每个四面体顶点的梯度和 Hessian 块、刚性变换、自由落体、带固定点和阻尼的回弹、翻转保护，以及同色批次的碰撞回调和矩阵正定修正。
+依赖文件包含 CUDA 12.9 运行库和 NVRTC。首次创建求解器时会现场编译 `src/solver/vbd_kernels.cu`，后续启动可使用 CuPy 缓存。安装方式参见 [CuPy 文档](https://docs.cupy.dev/en/stable/install.html)。
+
+Windows 上请将 CUDA 的 Python 虚拟环境放在纯英文路径下。仓库可继续放在中文目录。如果虚拟环境本身位于中文目录，NVRTC 可能无法读取 CuPy 的头文件。仓库根目录下可直接使用以下命令：
+
+```powershell
+$vbdEnv = Join-Path $env:LOCALAPPDATA 'CGProject-VBD-CUDA'
+python -m venv $vbdEnv
+$vbdPython = Join-Path $vbdEnv 'Scripts\python.exe'
+& $vbdPython -m pip install -r requirements-cuda.txt
+& $vbdPython -B -m unittest discover -s tests -p "test_vbd*.py" -v
+```
+
+创建求解器时加 `backend="cuda"`。CUDA 默认用 `float32`，也可设 `cuda_dtype="float64"` 做数值核对。不传后端时仍使用 NumPy。显式请求 CUDA 时初始化失败会报告错误。
+
+```python
+import cupy as cp
+from src.solver import VBD_Solver
+
+# rest_positions 和 tets 来自几何预处理。
+solver = VBD_Solver(rest_positions, tets, mu=1e4, lambda_=5e4,
+                    density=1000, damping=0.005, backend="cuda")
+x = cp.asarray(rest_positions, dtype=cp.float32)
+v = cp.zeros_like(x)
+x, v = solver.step(x, v, 1 / 120, iterations=8)
+# 持续用 x、v 推进物理。每次需要更新 Polyscope 时再取回显示数据。
+display_positions = cp.asnumpy(x)
+```
+
+如果能提供表面顶点到求解器顶点的映射，可在 GPU 上取 `x[surface_indices_gpu]`，只回传表面坐标。CUDA 的每个颜色批次只启动一个局部求解内核。每个线程累加自己的相邻四面体，求解局部 `3×3` 方程并更新该顶点，下一颜色读取更新结果。
+
+`elastic_energy(x)` 是诊断接口，传入 GPU 数组时会将位置读回 CPU，因此建议在调试或离线记录时调用。
+
+CPU 测试只依赖 NumPy。CUDA 测试会实际运行两种精度，对照 CPU 结果，也覆盖翻转保护、现有碰撞接口、设备端批量碰撞和非正定接触矩阵。无可用 CUDA 设备时，GPU 测试会标记跳过。性能脚本比较预热后的求解步耗时，可单独查看位置回传开销。
 
 ## 网格和状态接口
 
@@ -56,6 +90,20 @@ x, v = solver.step(x, v, 1 / 120, contact_batch=apply_contacts)
 
 求解器也保留逐顶点的 `collision(i, x, x_previous, dt)` 回调，它返回 `(g_c, H_c)`，尺寸为 `(3,)` 和 `(3, 3)`。这个接口采用**能量梯度** `g_c` 的符号，无接触时返回零。两种接口的贡献会叠加，每个接触通过一种接口提交即可。同色批次的所有调用读取同一个位置视图。位置视图和累加器只在当前回调期间使用。
 
+CUDA 后端可继续调用这两个 CPU 回调，便于先联调现有的角色 3 代码。每个颜色批次会为 CPU 回调读回坐标、再上传碰撞量，场景变大后应使用 `device_contact(x, vertices, x_previous, dt)`。它在 GPU 上按批次返回 `(B, 3)` **广义力**和 `(B, 3, 3)` Hessian，二者都是 CuPy 数组，行序与 `vertices` 一致。对传入的坐标和索引只读。
+
+```python
+def cuda_plane(x, vertices, x_previous, dt):
+    y = x[vertices, 1]
+    force = cp.zeros((len(vertices), 3), dtype=x.dtype)
+    hessian = cp.zeros((len(vertices), 3, 3), dtype=x.dtype)
+    force[:, 1] = cp.maximum(-100_000.0 * y, 0.0)
+    hessian[:, 1, 1] = 100_000.0 * (y < 0)
+    return force, hessian
+
+x, v = solver.step(x, v, 1 / 120, device_contact=cuda_plane)
+```
+
 独立测试时也可为法线指向正 Y 的平面提供逐顶点回调。穿透时的惩罚能量为 `k * y**2 / 2`。
 
 ```python
@@ -75,7 +123,7 @@ def plane_contact(i, positions, previous_positions, dt):
 
 每步使用惯性预测作为目标能量项，也优先以预测位置作为迭代初值。若预测位置触发翻转保护，迭代从步首位置开始。Rayleigh 刚度比例阻尼采用步首单元刚度的半正定近似，通过 `F - F_start` 计算变形增量，使整体平移不受阻尼影响。局部方程在求解前对称化并抬高过小的特征值。翻转保护另外限制位移，使初始高于 `min_j` 的四面体在更新中保持 `J ≥ min_j`，其余四面体的 `J` 不会因受保护的更新而下降。`min_j=None` 可关闭该保护，用于试验原论文的极端初始化场景。
 
-实现按颜色在 CPU 上批量计算。茶壶 SDF、软体之间的接触、GPU 移植和实时帧率需要在小组项目中联调验证。
+当前 CUDA 计时范围是角色 2 求解器。角色 3 的茶壶 SDF 和多体碰撞，以及角色 4 的 Polyscope 绘制，需要接入最终场景后一起测量帧率。
 
 - [Vertex Block Descent](https://graphics.cs.utah.edu/research/projects/vbd/vbd-siggraph2024.pdf)
 - [Stable Neo-Hookean Flesh Simulation](https://www.tkim.graphics/NEO/StableNeoHookean2018.pdf)
