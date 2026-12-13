@@ -52,3 +52,18 @@ def test_friction_opposes_tangent_velocity():
     add_tangential_friction_for_vertex(0, x, x_prev, 0.1, normal, solver, kf=50.0)
     assert solver.force[0, 0] < 0.0
     assert solver.hessian[0, 0, 0] > 0.0
+
+from src.collision.collision import compute_collision_and_friction
+
+def test_compute_collision_and_friction_total_interface():
+    x = np.array([[0.0, -0.1, 0.0]])
+    x_prev = np.array([[0.0, -0.1, 0.0]])
+    solver = MockSolver(1)
+    
+    def fake_sdf(pos): return -0.05, np.array([0.0, 1.0, 0.0])
+    
+    compute_collision_and_friction(
+        x, x_prev, dt=0.1, color_batch=[0], solver=solver,
+        sdf_query=fake_sdf, neighbors=None, radii=None
+    )
+    assert solver.force[0, 1] > 0.0

@@ -80,3 +80,29 @@ def add_tangential_friction_for_vertex(
     force = -kf * v_tangent
     hessian = kf * (np.eye(3) - np.outer(n, n))
     solver.add_force_hessian(i, force, hessian)
+
+
+def compute_collision_and_friction(
+    x, x_prev, dt, color_batch, solver, 
+    sdf_query=None, neighbors=None, radii=None, 
+    k_sdf=2000.0, k_sphere=1000.0, kf=50.0
+):
+    """
+    角色3的统一交付接口（总插头）。
+    角色2的求解器在每次迭代时，只需要调用这一个函数即可。
+    """
+    # 1. 处理静态茶壶（SDF）碰撞
+    if sdf_query is not None:
+        add_sdf_collision(x, color_batch, solver, sdf_query, k=k_sdf)
+
+    # 2. 处理软球之间的碰撞
+    if neighbors is not None and radii is not None:
+        for i in color_batch:
+            add_sphere_sphere_for_vertex(i, neighbors[i], x, radii, solver, k=k_sphere)
+
+    # 3. 处理摩擦
+    if sdf_query is not None and kf > 0.0:
+        for i in color_batch:
+            d, n = sdf_query(x[i])
+            if d < 0.05: # 距离很近时加摩擦
+                add_tangential_friction_for_vertex(i, x, x_prev, dt, n, solver, kf=kf)
