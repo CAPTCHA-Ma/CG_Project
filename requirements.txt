@@ -1,0 +1,5 @@
+# 角色一：几何预处理与并行拓扑组 依赖
+numpy>=1.24
+scipy>=1.10          # cKDTree（SDF 最近点查询）、Delaunay 回退四面体化
+tetgen>=0.8          # 四面体网格化主后端（Windows 有预编译 wheel，无需编译器）
+pytest>=7            # 单元测试
