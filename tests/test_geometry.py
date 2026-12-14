@@ -19,10 +19,11 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from src.geometry.rest_state import compute_rest_state  # noqa: E402
 from src.geometry.graph_coloring import greedy_coloring, verify_coloring  # noqa: E402
-from src.geometry.sdf import build_sdf, SDF  # noqa: E402
+from src.geometry.sdf import build_sdf, SDF, _raycast_sign, _point_triangle_distance  # noqa: E402
 from src.geometry.io_mesh import load_surface_mesh  # noqa: E402
-from src.geometry.tetrahedralize import _load_gmsh_msh  # noqa: E402
-from src.geometry.test_meshes import make_sphere, make_box, make_urchin  # noqa: E402
+from src.geometry.tetrahedralize import _load_gmsh_msh, tetrahedralize, extract_boundary_surface  # noqa: E402
+from src.geometry.pipeline import preprocess  # noqa: E402
+from src.geometry.test_meshes import make_sphere, make_box, make_urchin, make_teapot  # noqa: E402
 
 
 # --------------------------------------------------------------------------- #
@@ -194,6 +195,132 @@ def test_make_urchin_indices():
     V, F = make_urchin(1.0, n_spikes=10)
     assert F.min() >= 0
     assert F.max() < len(V)
+
+
+# --------------------------------------------------------------------------- #
+# 修复项回归测试
+# --------------------------------------------------------------------------- #
+def test_point_triangle_distance_exact():
+    # 单个三角形位于 z=0 平面：验证真实点到三角形距离（非顶点/面心近似）
+    V = np.array([[0.0, 0.0, 0.0], [2.0, 0.0, 0.0], [0.0, 2.0, 0.0]])
+    F = np.array([[0, 1, 2]])
+    pts = np.array([
+        [0.5, 0.5, 0.0],    # 面内 → 0
+        [0.5, 0.5, 1.0],    # 正上方 → 1
+        [-1.0, -1.0, 0.0],  # 顶点外 → sqrt(2)
+    ])
+    dist, _, _ = _point_triangle_distance(V, F, pts)
+    assert np.isclose(dist[0], 0.0, atol=1e-8)
+    assert np.isclose(dist[1], 1.0, atol=1e-8)
+    assert np.isclose(dist[2], np.sqrt(2.0), atol=1e-8)
+
+
+def test_sdf_cube_distance_precision():
+    # 边长 2 的立方体：点 (0.99,0,0) 理论距离 -0.01，旧实现曾返回 +0.376
+    V, F = make_box(2.0)
+    sdf = build_sdf(V, F, resolution=96, padding=0.15)
+    d, _ = sdf.query_sdf(np.array([0.99, 0.0, 0.0]))
+    assert np.isclose(d, -0.01, atol=0.02), f"立方体近距离误差过大：{d}"
+    dc, _ = sdf.query_sdf(np.array([0.0, 0.0, 0.0]))
+    assert dc < 0
+    do, _ = sdf.query_sdf(np.array([1.5, 0.0, 0.0]))
+    assert do > 0
+
+
+def test_sdf_raycast_sign_box():
+    # 旧实现 sign_method="raycast" 在 einsum 维度不匹配处报错；现应正确判定内外
+    V, F = make_box(2.0)
+    sdf = build_sdf(V, F, resolution=16, padding=0.15, sign_method="raycast")
+    d_in, _ = sdf.query_sdf(np.array([0.0, 0.0, 0.0]))
+    d_out, _ = sdf.query_sdf(np.array([1.5, 0.0, 0.0]))
+    assert d_in < 0
+    assert d_out > 0
+    sign = _raycast_sign(V, F, np.array([[0.0, 0.0, 0.0], [1.5, 0.0, 0.0]]))
+    assert np.array_equal(sign, [-1.0, 1.0])
+
+
+def test_sdf_from_npz_pipeline_fields():
+    # pipeline 保存 sdf_origin/sdf_cell/sdf_data，SDF.from_npz 应能直接读取
+    V, F = make_sphere(1.0, 16, 32)
+    sdf = build_sdf(V, F, resolution=16, padding=0.3)
+    with tempfile.TemporaryDirectory() as d:
+        p = os.path.join(d, "mesh_data.npz")
+        np.savez_compressed(p, sdf_origin=sdf.origin, sdf_cell=np.array(sdf.cell),
+                            sdf_data=sdf.data, vertices=V, tets=np.zeros((0, 4), dtype=np.int64))
+        s2 = SDF.from_npz(p)
+        assert np.allclose(sdf.data, s2.data)
+        assert np.isclose(sdf.cell, s2.cell)
+        assert np.allclose(sdf.origin, s2.origin)
+
+
+def test_preprocess_sdf_and_boundary_roundtrip():
+    # 端到端：preprocess 产出的 mesh_data.npz 可直接被 SDF.from_npz 读取，且含边界字段
+    from src.geometry.io_mesh import save_obj
+    V, F = make_sphere(1.0, 12, 24)
+    with tempfile.TemporaryDirectory() as d:
+        obj = os.path.join(d, "s.obj")
+        out = os.path.join(d, "mesh_data.npz")
+        save_obj(obj, V, F)
+        preprocess(obj, out, backend="delaunay", sdf_resolution=16, sdf_padding=0.3)
+        with np.load(out) as z:
+            for k in ("surface_indices", "surface_faces", "boundary_mask",
+                      "sdf_origin", "sdf_cell", "sdf_data"):
+                assert k in z.files, f"mesh_data.npz 缺少字段 {k}"
+        sdf = SDF.from_npz(out)
+        d, _ = sdf.query_sdf(np.array([0.0, 0.0, 0.0]))
+        assert d < 0
+
+
+def test_boundary_surface_extraction():
+    # Delaunay 四面体化立方体后提取边界：应还原 8 顶点 / 12 三角面
+    V, F = make_box(1.0)
+    Vt, T = tetrahedralize(V, F, backend="delaunay")
+    _, _, T = compute_rest_state(Vt, T)
+    b = extract_boundary_surface(Vt, T)
+    assert b["surface_V"].shape[0] == 8
+    assert b["surface_F"].shape[0] == 12
+    assert int(b["boundary_mask"].sum()) == 8
+    # 局部/全局索引一致性：surface_faces = surface_indices[surface_F]
+    assert np.array_equal(b["surface_faces"], b["surface_indices"][b["surface_F"]])
+    # 边界面法线朝外（有符号体积 > 0）
+    Vf, Ff = b["surface_V"], b["surface_F"]
+    vol = (Vf[Ff[:, 0]] * np.cross(Vf[Ff[:, 1]], Vf[Ff[:, 2]])).sum(1).sum() / 6.0
+    assert vol > 0
+
+
+def test_teapot_sdf_sign_convention():
+    # 茶壶 SDF 符号约定：外部空气 d>0、内腔 d>0、实体壁 d<0、表面 d≈0
+    V, F = make_teapot()
+    sdf = build_sdf(V, F, resolution=40, padding=0.15, sign_method="nearest_normal")
+    probes = {
+        "exterior_air": ([1.5, 0.0, 1.6], 1.0),
+        "cavity":       ([0.0, 0.0, 0.7], 1.0),
+        "wall":         ([0.87, 0.0, 0.7], -1.0),
+        "bottom_slab":  ([0.0, 0.0, 0.1], -1.0),
+        "below_bottom": ([0.0, 0.0, -0.5], 1.0),
+    }
+    for name, (p, want) in probes.items():
+        d, _ = sdf.query_sdf(np.asarray(p, dtype=np.float64))
+        assert np.sign(d) == want, f"{name}: d={d}, 期望符号 {want}"
+    d_s, _ = sdf.query_sdf(np.array([1.0, 0.0, 0.7]))
+    assert abs(d_s) < 0.05
+
+
+def test_teapot_raycast_sign():
+    # raycast 奇偶法同样应给出正确的空腔/壁符号
+    V, F = make_teapot()
+    pts = np.array([[1.5, 0.0, 1.6], [0.0, 0.0, 0.7], [0.87, 0.0, 0.7], [0.0, 0.0, -0.5]])
+    sign = _raycast_sign(V, F, pts)
+    assert np.array_equal(sign, [1.0, 1.0, -1.0, 1.0])
+
+
+def test_teapot_ball_drops_in():
+    # 软球沿开口中心轴下落：路径上（除底部实体外）SDF 应为正（可通行）
+    V, F = make_teapot()
+    sdf = build_sdf(V, F, resolution=40, padding=0.15, sign_method="nearest_normal")
+    for z in np.linspace(1.3, 0.35, 8):
+        d, _ = sdf.query_sdf(np.array([0.0, 0.0, z]))
+        assert d > 0.0, f"下落路径 z={z:.2f} 处应可通行，但 d={d}"
 
 
 if __name__ == "__main__":

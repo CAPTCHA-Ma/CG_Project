@@ -106,16 +106,17 @@ def _load_gmsh_msh(path: str):
         if line.startswith("$Nodes"):
             # 4.1 格式带块计数
             if version and version.split(".")[0] == "4":
-                n_blocks = int(lines[i + 1])
-                n_nodes = int(lines[i + 2])
-                i += 3
+                # 头行：<numEntityBlocks> <numNodes> <minNodeTag> <maxNodeTag>（同一行）
+                n_blocks, n_nodes, _, _ = map(int, lines[i + 1].split())
+                i += 2
                 for _ in range(n_blocks):
                     entity, tag, parametric, num = map(int, lines[i].split())
                     i += 1
                     for _ in range(num):
-                        # node_id x y z
+                        # node_id x y z [u [v [w]]]
                         node_id = int(lines[i])
-                        x, y, z = map(float, lines[i + 1].split())
+                        coords = lines[i + 1].split()
+                        x, y, z = map(float, coords[:3])
                         nodes[node_id] = (x, y, z)
                         i += 2
             else:
@@ -128,9 +129,9 @@ def _load_gmsh_msh(path: str):
             continue
         if line.startswith("$Elements"):
             if version and version.split(".")[0] == "4":
-                n_blocks = int(lines[i + 1])
-                n_elems = int(lines[i + 2])
-                i += 3
+                # 头行：<numEntityBlocks> <numElements> <minElementTag> <maxElementTag>（同一行）
+                n_blocks, n_elems, _, _ = map(int, lines[i + 1].split())
+                i += 2
                 for _ in range(n_blocks):
                     _, _, elem_type, num = map(int, lines[i].split())
                     i += 1
@@ -324,6 +325,65 @@ def _point_inside(V, F, p, n_rays=8):
         if hits % 2 == 1:
             inside_votes += 1
     return inside_votes > n_rays // 2
+
+
+# --------------------------------------------------------------------------- #
+# 边界表面提取
+# --------------------------------------------------------------------------- #
+# 正定向四面体 (det(D_m) > 0) 的 4 个外表面（顶点相对顺序，法线朝外）。
+# 推导：对 v0=(0,0,0), v1=(1,0,0), v2=(0,1,0), v3=(0,0,1)（det=+1），
+# 外表面依次为 (v0,v2,v1)、(v0,v1,v3)、(v1,v2,v3)、(v0,v3,v2)。
+_TET_FACES = np.array([[0, 2, 1], [0, 1, 3], [1, 2, 3], [0, 3, 2]], dtype=np.int64)
+
+
+def extract_boundary_surface(vertices, tets):
+    """从四面体网格提取实际边界表面（角色三/四联调用）。
+
+    参数
+    ----
+    vertices : (N, 3) 四面体网格顶点（物理顶点）
+    tets     : (M, 4) 四面体索引（须已正定向，det(D_m) > 0，见 compute_rest_state）
+
+    返回
+    ----
+    dict，字段：
+    - surface_indices : (Ns,)   int64   表面顶点对应的物理（四面体网格）顶点编号
+    - surface_V       : (Ns, 3) float64 表面顶点坐标 = vertices[surface_indices]
+    - surface_F       : (Ms, 3) int64   边界三角面，**局部**表面索引（索引 surface_V）
+    - surface_faces   : (Ms, 3) int64   边界三角面，**全局**物理顶点索引（索引 vertices）
+    - boundary_mask   : (N,)    bool    表面顶点标记（True = 该物理顶点在表面上）
+
+    索引约定（重要）：
+    ``surface_faces = surface_indices[surface_F]``。即 ``surface_F`` 使用局部表面
+    索引（配合 ``surface_V`` 直接使用），``surface_faces`` 使用全局物理顶点索引。
+    边界面的法线朝外（相对实体）。
+    """
+    V = np.asarray(vertices, dtype=np.float64)
+    T = np.asarray(tets, dtype=np.int64)
+
+    # 每个四面体贡献 4 个外表面（相对顺序已保证法线朝外）
+    faces = T[:, _TET_FACES].reshape(-1, 3)          # (4M, 3) 全局索引，有向
+    key = np.sort(faces, axis=1)                     # 无序键（识别共面）
+    _, inverse, counts = np.unique(key, axis=0, return_inverse=True, return_counts=True)
+    is_boundary = counts[inverse] == 1               # 只出现一次的面 = 边界
+    surface_faces = faces[is_boundary]               # 有向（外法线）
+
+    surface_indices = np.unique(surface_faces)       # 表面顶点全局编号（升序）
+    local = np.full(V.shape[0], -1, dtype=np.int64)
+    local[surface_indices] = np.arange(surface_indices.shape[0])
+    surface_F = local[surface_faces]                 # 边界面转局部表面索引
+
+    surface_V = V[surface_indices]
+    boundary_mask = np.zeros(V.shape[0], dtype=bool)
+    boundary_mask[surface_indices] = True
+
+    return dict(
+        surface_indices=surface_indices,
+        surface_V=surface_V,
+        surface_F=surface_F,
+        surface_faces=surface_faces,
+        boundary_mask=boundary_mask,
+    )
 
 
 # --------------------------------------------------------------------------- #

@@ -14,7 +14,7 @@ from .io_mesh import load_surface_mesh, save_obj
 from .rest_state import compute_rest_state
 from .graph_coloring import greedy_coloring, verify_coloring
 from .sdf import SDF, build_sdf
-from .tetrahedralize import tetrahedralize
+from .tetrahedralize import tetrahedralize, extract_boundary_surface
 from .pipeline import preprocess
 
 __all__ = [
@@ -26,5 +26,6 @@ __all__ = [
     "SDF",
     "build_sdf",
     "tetrahedralize",
+    "extract_boundary_surface",
     "preprocess",
 ]
