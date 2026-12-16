@@ -72,6 +72,9 @@ n = sdf.query_sdf_normal(x)    # 单位外法线
 
 `query_sdf(x)` 为 O(1) 三线性插值，梯度为解析梯度，已用有限差分单测校验。
 
+- **符号判定**：默认的 `nearest_normal` 适用于相邻面共享顶点索引、法线一致朝外的闭合网格。
+  最近点在面内时使用面法线，在棱上时合计相邻面的单位法线，在顶点处按相邻面的内角加权。
+  对面朝向不一致的闭合网格，可在 `scripts/build_sdf.py` 中指定 `--sign-method raycast`。
 - **最近三角形搜索**：体素化时点到表面的距离为真实最近距离。大网格用三角形 AABB
   层次包围盒（BVH）分支定界：按点到 AABB 的距离下界剪枝、优先搜索较近子节点，只对
   可能成为最近者的三角形精确计算，保证全局最近（与三角形大小是否均匀无关）；
@@ -96,7 +99,7 @@ n = sdf.query_sdf_normal(x)    # 单位外法线
 | `src/geometry/test_meshes.py` | 程序生成 icosphere / box / sphere / urchin / teapot |
 | `scripts/preprocess.py` | 软体预处理命令行入口（四面体化 → mesh_data.npz） |
 | `scripts/build_sdf.py` | 静态碰撞体 SDF 命令行入口（体素化 → *_sdf.npz，无需四面体化） |
-| `tests/test_geometry.py` | 28 个单测（静息量 / 退化检测 / 着色 / SDF / 边界 / 茶壶碰撞 / 编码回归） |
+| `tests/test_geometry.py` | 单元测试（静息量 / 退化检测 / 着色 / SDF / 边界 / 茶壶碰撞 / 后端检测 / 编码回归） |
 
 ## 单元测试
 

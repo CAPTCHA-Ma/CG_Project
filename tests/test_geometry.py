@@ -146,6 +146,20 @@ def test_coloring_known_graph():
 # --------------------------------------------------------------------------- #
 # SDF
 # --------------------------------------------------------------------------- #
+def test_sdf_sharp_edge_and_vertex_independent_of_face_order():
+    # 外部点分别投影到棱 0-3 和顶点 0；单取面 0 的法线会把两点都判为内部。
+    V = np.array([[0., 0., 0.], [1., 0., 0.], [.9, .2, 0.], [0., 0., 1.]])
+    F = np.array([[0, 1, 3], [0, 3, 2], [0, 2, 1], [1, 2, 3]])
+    points = np.array([[-.1, .1, .4], [-.1, .1, -.1]])
+    sdf = build_sdf(V, F, resolution=64)
+    reordered = build_sdf(V, F[[1, 0, 2, 3]], resolution=64)
+    d, grad = sdf.query_sdf(points)
+    np.testing.assert_allclose(d, np.sqrt([.02, .03]), atol=1e-3)
+    assert np.all(grad[:, 0] < 0) and np.all(grad[:, 1] > 0)
+    assert sdf.query_sdf(V.mean(axis=0))[0] < 0
+    np.testing.assert_allclose(sdf.data, reordered.data, atol=1e-12)
+
+
 def test_sdf_sphere_sign_and_distance():
     V, F = make_sphere(1.0, 24, 48)
     sdf = build_sdf(V, F, resolution=32, padding=0.3)
@@ -214,6 +228,22 @@ def test_off_loading():
         Vo, Fo = load_surface_mesh(p)
         assert np.allclose(Vo, V)
         assert np.array_equal(Fo, F)
+
+
+@pytest.mark.parametrize("name", ["fTetWild", "FloatTetwild_bin", "FloatTetWild", "tetwild"])
+def test_ftetwild_auto_runs_detected_executable(name, monkeypatch, tmp_path):
+    from importlib import import_module
+
+    backend = import_module("src.geometry.tetrahedralize")
+    exe = str(tmp_path / name)
+    monkeypatch.setattr(backend.shutil, "which", lambda candidate: exe if candidate == name else None)
+    monkeypatch.setattr(backend.tempfile, "mkdtemp", lambda **kwargs: str(tmp_path))
+    commands = []
+    monkeypatch.setattr(backend.subprocess, "run", lambda cmd, **kwargs: commands.append(cmd))
+    V, F = make_box()
+    monkeypatch.setattr(backend, "_load_gmsh_msh", lambda path: (V, np.array([[0, 1, 2, 3]])))
+    tetrahedralize(V, F, backend="auto")
+    assert commands[0][0] == exe
 
 
 def test_gmsh_msh41():

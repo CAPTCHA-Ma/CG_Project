@@ -42,7 +42,7 @@ def main():
     ap.add_argument("--padding", type=float, default=0.15, help="包围盒外扩比例")
     ap.add_argument("--sign-method", default="nearest_normal",
                     choices=["nearest_normal", "raycast"],
-                    help="符号判定：nearest_normal（快，适合凸/单连通壳）/ raycast（鲁棒，慢）")
+                    help="闭合网格符号判定：nearest_normal（共享顶点、法线朝外）/ raycast（面朝向不一致时，较慢）")
     ap.add_argument("--demo", default=None, choices=[None, "teapot"],
                     help="无 --input 时程序化生成演示网格（目前支持 teapot）")
     args = ap.parse_args()

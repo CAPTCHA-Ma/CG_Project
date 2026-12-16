@@ -150,12 +150,12 @@ def build_sdf(vertices, faces, resolution: int = 64, padding: float = 0.15,
     ----
     resolution : 体素分辨率（最长轴方向）
     padding    : 包围盒外扩比例
-    sign_method: "nearest_normal"（默认）——真实点到三角形最近距离 + 最近三角形外法线定符号
+    sign_method: "nearest_normal"（默认）——按最近点所在面、棱或顶点的外法线定符号
                  "raycast"        ——真实距离 + 多方向射线求交（奇偶）定符号，鲁棒、慢
 
     说明：距离统一使用点到三角形的**真实最近距离**（而非顶点/面心采样近似），
-    在大三角形、复杂曲面与薄壁结构上精度更高；``nearest_normal`` 对凸体/单连通壳
-    （如茶壶主体）足够准确且快，``raycast`` 用于更严苛的拓扑判定。
+    ``nearest_normal`` 要求闭合网格共享顶点索引、面朝外且定向一致；
+    闭合网格面朝向不一致时可选 ``raycast``。
     """
     V = np.asarray(vertices, dtype=np.float64)
     F = np.asarray(faces, dtype=np.int64)
@@ -184,8 +184,7 @@ def build_sdf(vertices, faces, resolution: int = 64, padding: float = 0.15,
     dist, closest, nearest_tri = _point_triangle_distance(V, F, grid)
 
     if sign_method == "nearest_normal":
-        fn = _face_normals(V, F)
-        n = fn[nearest_tri]                       # 最近三角形的外法线
+        n = _pseudonormals(V, F, closest, nearest_tri)
         sign = np.where(np.einsum("ij,ij->i", grid - closest, n) >= 0.0, 1.0, -1.0)
     elif sign_method == "raycast":
         sign = _raycast_sign(V, F, grid)
@@ -203,7 +202,46 @@ def _face_normals(V: np.ndarray, F: np.ndarray):
     c = V[F[:, 2]]
     n = np.cross(b - a, c - a)
     nl = np.linalg.norm(n, axis=1, keepdims=True)
-    return n / np.where(nl < 1e-14, 1.0, nl)
+    return n / np.where(nl == 0, 1.0, nl)
+
+
+def _pseudonormals(V, F, closest, nearest_tri):
+    """面内用单位法线，棱上合计相邻面法线，顶点处按各面内角加权。
+
+    只取点积符号，无需再归一化。共享特征的法线不依赖于最近距离并列时选中的面。
+    """
+    fn = _face_normals(V, F)
+    # 每个面的第 i 条边连接局部顶点 i 和 (i+1)%3，按无向边聚合。
+    edges = np.stack((F, np.roll(F, -1, axis=1)), axis=-1)
+    unique, ids = np.unique(np.sort(edges.reshape(-1, 2), axis=1),
+                            axis=0, return_inverse=True)
+    ids = ids.reshape(F.shape)
+    edge_n = np.zeros((len(unique), 3))
+    vertex_n = np.zeros_like(V)
+    for i in range(3):
+        np.add.at(edge_n, ids[:, i], fn)
+        a = V[F[:, i]]
+        u = V[F[:, (i + 1) % 3]] - a
+        v = V[F[:, i - 1]] - a
+        angle = np.arctan2(np.linalg.norm(np.cross(u, v), axis=1), (u * v).sum(axis=1))
+        np.add.at(vertex_n, F[:, i], angle[:, None] * fn)
+
+    # 最近点已在三角形内；到两条边的距离同时为零时取公共顶点。
+    tol = 64 * np.finfo(float).eps * np.max(np.abs(V))
+    tri = F[nearest_tri]
+    normals = fn[nearest_tri]
+    on_edge = np.empty(tri.shape, dtype=bool)
+    for i in range(3):
+        a = V[tri[:, i]]
+        edge = V[tri[:, (i + 1) % 3]] - a
+        area = np.linalg.norm(np.cross(closest - a, edge), axis=1)
+        mask = area <= tol * np.linalg.norm(edge, axis=1)
+        on_edge[:, i] = mask
+        normals[mask] = edge_n[ids[nearest_tri[mask], i]]
+    for i in range(3):
+        mask = on_edge[:, i - 1] & on_edge[:, i]
+        normals[mask] = vertex_n[tri[mask, i]]
+    return normals
 
 
 # --------------------------------------------------------------------------- #

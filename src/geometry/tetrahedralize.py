@@ -41,10 +41,17 @@ def tetrahedralize(vertices, faces, backend: str = "auto", cell_size: float | No
     raise ValueError(f"未知后端：{backend}（可选 auto/fTetWild/tetgen/pygalmesh/delaunay）")
 
 
-def _detect_backend() -> str:
+def _find_ftetwild() -> str | None:
     for name in ("fTetWild", "FloatTetwild_bin", "FloatTetWild", "tetwild"):
-        if shutil.which(name):
-            return "fTetWild"
+        path = shutil.which(name)
+        if path:
+            return path
+    return None
+
+
+def _detect_backend() -> str:
+    if _find_ftetwild():
+        return "fTetWild"
     if shutil.which("tetgen"):
         return "tetgen"
     try:
@@ -64,7 +71,7 @@ def _detect_backend() -> str:
 # fTetWild
 # --------------------------------------------------------------------------- #
 def _ftetwild(V, F, out_prefix=None, extra_args=None):
-    exe = next((n for n in ("fTetWild", "FloatTetwild_bin", "FloatTetWild") if shutil.which(n)), None)
+    exe = _find_ftetwild()
     if exe is None:
         raise FileNotFoundError("未找到 fTetWild 可执行文件，请安装并加入 PATH（https://github.com/wildmeshing/fTetWild）")
 
