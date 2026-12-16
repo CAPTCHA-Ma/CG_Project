@@ -1,3 +1,4 @@
+import io
 import unittest
 
 import numpy as np
@@ -49,6 +50,52 @@ class MaterialTests(unittest.TestCase):
         result, velocity = solver.step(x, np.zeros_like(x), 0.01, gravity=NO_GRAVITY)
         np.testing.assert_allclose(result, x, atol=1e-12)
         np.testing.assert_allclose(velocity, 0., atol=1e-12)
+
+
+class MeshDataTests(unittest.TestCase):
+    def setUp(self):
+        rest = np.vstack((REST, [0.1, 0.2, -1.]))
+        tets = np.array([[0, 1, 2, 3], [0, 1, 4, 2]])
+        dm = (rest[tets[:, 1:]] - rest[tets[:, :1]]).transpose(0, 2, 1)
+        colors = np.array([3, 1, 2, 0, 0], dtype=np.int32)
+        self.mesh = dict(vertices=rest, tets=tets, Dm_inv=np.linalg.inv(dm),
+                         W=np.linalg.det(dm) / 6, colors=colors, num_colors=4)
+
+    def test_geometry_archive_preserves_batch_order_without_unpickling(self):
+        batches = np.empty(4, dtype=object)
+        for label in range(4):
+            batches[label] = np.flatnonzero(self.mesh["colors"] == label)
+        archive = io.BytesIO()
+        np.savez_compressed(archive, batches=batches, **self.mesh)
+        archive.seek(0)
+        with np.load(archive, allow_pickle=False) as mesh:
+            solver = VBD_Solver.from_mesh_data(mesh, mu=100, lambda_=500, fixed_vertices=[0])
+        visited = []
+
+        def record(x, vertices, accumulator, previous, dt):
+            visited.append(vertices.tolist())
+
+        rest = self.mesh["vertices"]
+        x, v = solver.step(rest, np.zeros_like(rest), 0.01, iterations=1, contact_batch=record)
+        self.assertEqual(visited, [[3, 4], [1], [2]])
+        np.testing.assert_array_equal(x[0], rest[0])
+        self.assertTrue(np.isfinite(v).all())
+
+    def test_mesh_data_rejects_inconsistent_precomputed_fields(self):
+        invalid_fields = {
+            "W": self.mesh["W"] * 2,
+            "Dm_inv": self.mesh["Dm_inv"].transpose(0, 2, 1),
+            "colors": np.array([0, 1, 2, 3, 1]),
+            "num_colors": 5,
+        }
+        for key, invalid in invalid_fields.items():
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                VBD_Solver.from_mesh_data({**self.mesh, key: invalid}, mu=100, lambda_=500)
+
+    def test_mesh_data_rejects_fractional_color_count(self):
+        self.mesh["num_colors"] = 4.5
+        with self.assertRaisesRegex(ValueError, "num_colors"):
+            VBD_Solver.from_mesh_data(self.mesh, mu=100, lambda_=500)
 
 
 class SolverTests(unittest.TestCase):

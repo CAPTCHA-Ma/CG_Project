@@ -24,23 +24,39 @@ $vbdPython = Join-Path $vbdEnv 'Scripts\python.exe'
 & $vbdPython -B -m unittest discover -s tests -p "test_vbd*.py" -v
 ```
 
+## 从角色 1 的预处理结果启动
+
+在包含几何模块和求解器的工作目录里，使用同一个 Python 环境安装依赖并生成示例球。此处只需要软球的四面体网格，可关闭球体自身的 SDF 生成。
+
+```powershell
+python -m pip install -r requirements.txt -r requirements-cuda.txt
+python scripts/preprocess.py --input assets/raw/_demo_icosphere.obj --output assets/processed/icosphere_mesh_data.npz --backend tetgen --sdf-resolution 0
+```
+
+`VBD_Solver.from_mesh_data` 接受打开的 NPZ 文件或 `preprocess()` 返回的字典。它读取物理顶点 `vertices`、定向后的 `tets`、静息逆矩阵 `Dm_inv`、体积 `W` 和逐顶点颜色 `colors`。按编号递增重建颜色批次，与几何模块导出的 `batches` 顺序一致，读取时可保持 `allow_pickle=False`。
+
 创建求解器时加 `backend="cuda"`。CUDA 默认用 `float32`，也可设 `cuda_dtype="float64"` 做数值核对。不传后端时仍使用 NumPy。显式请求 CUDA 时初始化失败会报告错误。
 
 ```python
 import cupy as cp
+import numpy as np
 from src.solver import VBD_Solver
 
-# rest_positions 和 tets 来自几何预处理。
-solver = VBD_Solver(rest_positions, tets, mu=1e4, lambda_=5e4,
-                    density=1000, damping=0.005, backend="cuda")
-x = cp.asarray(rest_positions, dtype=cp.float32)
+with np.load("assets/processed/icosphere_mesh_data.npz", allow_pickle=False) as mesh:
+    solver = VBD_Solver.from_mesh_data(mesh, mu=1e4, lambda_=5e4, density=1000,
+                                       damping=0.005, backend="cuda")
+    x = cp.asarray(mesh["vertices"], dtype=cp.float32)
+    surface_indices = cp.asarray(mesh["surface_indices"])
+    faces = mesh["surface_F"]
 v = cp.zeros_like(x)
 x, v = solver.step(x, v, 1 / 120, iterations=8)
-# 持续用 x、v 推进物理。每次需要更新 Polyscope 时再取回显示数据。
-display_positions = cp.asnumpy(x)
+# 将 display_positions 和 faces 配对交给预览器。
+display_positions = cp.asnumpy(x[surface_indices])
 ```
 
-如果能提供表面顶点到求解器顶点的映射，可在 GPU 上取 `x[surface_indices_gpu]`，只回传表面坐标。CUDA 的每个颜色批次只启动一个局部求解内核。每个线程累加自己的相邻四面体，求解局部 `3×3` 方程并更新该顶点，下一颜色读取更新结果。
+求解和外力都使用全局物理顶点编号。表面局部编号 `i` 对应的物理顶点为 `surface_indices[i]`。渲染时选用 `x[surface_indices]` 搭配 `surface_F`，或完整的 `x` 搭配 `surface_faces`。数据读入时保留原始比例和坐标轴，示例按米、千克、秒和 Y 轴向上配置。
+
+CUDA 的每个颜色批次只启动一个局部求解内核。每个线程累加自己的相邻四面体，求解局部 `3×3` 方程并更新该顶点，下一颜色读取更新结果。
 
 `elastic_energy(x)` 是诊断接口，传入 GPU 数组时会将位置读回 CPU，因此建议在调试或离线记录时调用。
 
@@ -58,7 +74,7 @@ CPU 测试只依赖 NumPy。CUDA 测试会实际运行两种精度，对照 CPU 
 | `masses` | 可选 `(N,)` 的正质量数组。省略时按 `density × volume / 4` 将每个四面体的质量均分到其顶点。 |
 | `fixed_vertices` | 可选固定点索引序列。每步保留这些点的传入位置，并令其输出速度为零。 |
 
-`dm_inv`、`volumes` 和 `color_groups` 省略时由求解器计算，方便独立测试。队友的 `.npz` 就绪后，在读取时将键名映射到上述参数。若数据里的 `colors` 是 `(N,)` 的逐顶点颜色编号，可用 `[np.flatnonzero(colors == c) for c in np.unique(colors)]` 转为颜色组。
+手动创建网格时可直接调用构造函数。省略的 `dm_inv`、`volumes` 和 `color_groups` 由求解器计算。
 
 ```python
 import numpy as np
@@ -75,22 +91,16 @@ x, v = solver.step(x, v, 1 / 120, iterations=10)
 
 ## 碰撞回调接口
 
-角色 3 的碰撞模块通过 `contact_batch` 接入。每轮迭代的每个颜色批次调用一次，回调收到当前坐标、批次中的自由顶点索引、批次累加器、步首坐标和时间步长。把累加器作为角色 3 API 的 `solver` 参数，它提供 `add_force_hessian(i, force, hessian)`。这里传入的是**广义力** `force = -∂E/∂x`，求解器负责转换符号。一次回调可以叠加多个接触贡献，顶点编号必须属于当前批次。
-
-当角色 3 的模块也在工作树内时，可以这样接入他们的平面碰撞：
+角色 3 的 `make_device_contact` 返回 GPU 批量回调，通过 `device_contact` 传给求解器。以下示例需要工作目录中包含对应的碰撞模块，并沿用“从角色 1 的预处理结果启动”中的 CUDA 求解器、位置和速度。
 
 ```python
-from src.collision.collision import add_plane_collision
+from src.collision.collision import make_device_contact
 
-def apply_contacts(x, vertices, accumulator, x_previous, dt):
-    add_plane_collision(x, vertices, accumulator, plane_y=0.0, k=100_000.0)
-
-x, v = solver.step(x, v, 1 / 120, contact_batch=apply_contacts)
+contact = make_device_contact(k_floor=100_000.0)
+x, v = solver.step(x, v, 1 / 120, device_contact=contact)
 ```
 
-求解器也保留逐顶点的 `collision(i, x, x_previous, dt)` 回调，它返回 `(g_c, H_c)`，尺寸为 `(3,)` 和 `(3, 3)`。这个接口采用**能量梯度** `g_c` 的符号，无接触时返回零。两种接口的贡献会叠加，每个接触通过一种接口提交即可。同色批次的所有调用读取同一个位置视图。位置视图和累加器只在当前回调期间使用。
-
-CUDA 后端可继续调用这两个 CPU 回调，便于先联调现有的角色 3 代码。每个颜色批次会为 CPU 回调读回坐标、再上传碰撞量，场景变大后应使用 `device_contact(x, vertices, x_previous, dt)`。它在 GPU 上按批次返回 `(B, 3)` **广义力**和 `(B, 3, 3)` Hessian，二者都是 CuPy 数组，行序与 `vertices` 一致。对传入的坐标和索引只读。
+每轮迭代按颜色批次调用 `device_contact(x, vertices, x_previous, dt)`。它返回 `(B, 3)` **广义力**和 `(B, 3, 3)` 能量 Hessian，二者都是 CuPy 数组，行序与 `vertices` 一致。请只读传入的坐标和索引。下面是可独立使用的 GPU 平面碰撞示例。
 
 ```python
 def cuda_plane(x, vertices, x_previous, dt):
@@ -104,7 +114,10 @@ def cuda_plane(x, vertices, x_previous, dt):
 x, v = solver.step(x, v, 1 / 120, device_contact=cuda_plane)
 ```
 
-独立测试时也可为法线指向正 Y 的平面提供逐顶点回调。穿透时的惩罚能量为 `k * y**2 / 2`。
+CPU 碰撞模块有两种接入方式。CUDA 求解器也能使用这两种回调，每个颜色批次会读回坐标，再上传碰撞量。同一个接触只需提交一次，各接口的贡献会叠加。
+
+- `contact_batch(x, vertices, accumulator, x_previous, dt)` 通过 `accumulator.add_force_hessian(i, force, hessian)` 累加当前批次内顶点的广义力 `force = -∂E/∂x` 和能量 Hessian。
+- `collision(i, x, x_previous, dt)` 返回单个顶点的**能量梯度** `g_c` 和 Hessian，尺寸为 `(3,)` 和 `(3, 3)`。无接触时返回零。下面是法线指向正 Y 的平面示例。
 
 ```python
 def plane_contact(i, positions, previous_positions, dt):

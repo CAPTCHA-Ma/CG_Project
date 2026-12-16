@@ -1,7 +1,7 @@
 """Vertex Block Descent for tetrahedral soft bodies with CPU and CUDA backends."""
 
 from dataclasses import dataclass
-from typing import Callable, Iterable, Optional
+from typing import Callable, Iterable, Mapping, Optional
 
 import numpy as np
 
@@ -125,6 +125,27 @@ def _greedy_groups(tets: Array, vertex_count: int) -> list[Array]:
 
 class VBD_Solver:
     """Color-batched VBD with lumped masses and a per-vertex contact callback."""
+
+    @classmethod
+    def from_mesh_data(cls, mesh: Mapping[str, Array], *, mu: float, lambda_: float,
+                       **options) -> "VBD_Solver":
+        """Build from the geometry pipeline's result or an open np.load archive."""
+        vertices = mesh["vertices"]
+        colors = np.asarray(mesh["colors"])
+        if colors.shape != (len(vertices),) or colors.dtype.kind not in "iu":
+            raise ValueError("colors must contain one integer per physical vertex")
+        labels = np.unique(colors)
+        if not np.array_equal(labels, np.arange(len(labels))):
+            raise ValueError("colors must be consecutive starting at zero")
+        if "num_colors" in mesh:
+            count = np.asarray(mesh["num_colors"])
+            if count.ndim != 0 or count.dtype.kind not in "iu" or count.item() != len(labels):
+                raise ValueError("num_colors must be an integer matching the number of distinct colors")
+        # The geometry pipeline saves batches as a pickled object array. Its
+        # numeric colors encode the same ordering and work with allow_pickle=False.
+        groups = [np.flatnonzero(colors == label) for label in labels]
+        return cls(vertices, mesh["tets"], dm_inv=mesh["Dm_inv"], volumes=mesh["W"],
+                   color_groups=groups, mu=mu, lambda_=lambda_, **options)
 
     def __init__(
         self,
