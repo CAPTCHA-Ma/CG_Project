@@ -34,17 +34,31 @@ class SDF:
         (d, grad)
         d    : 标量 或 (N,)     有符号距离（内负外正）
         grad : (3,) 或 (N, 3)   距离场梯度（解析，接近表面时 ≈ 外法线）
+
+        网格外查询规则
+        --------------
+        数据定义域为闭盒 ``[origin, origin + (shape - 1) * cell]``。
+        域外查询按**坐标夹紧到定义域边界**处理：距离取边界上的三线性插值值
+        （即沿越界坐标轴做常数延拓），梯度是这一夹紧延拓场的解析梯度——
+        沿任一被夹紧的坐标轴分量恒为 0，其余轴仍取边界处的插值导数。
+        这与对 ``query_sdf`` 做有限差分的结果一致；若三个分量均为 0，
+        ``query_sdf_normal`` 返回零向量。
         """
         x = np.asarray(x, dtype=np.float64)
         single = x.ndim == 1
         x = np.atleast_2d(x)
 
         nx, ny, nz = self.shape
-        g = (x - self.origin) / self.cell            # 网格局部坐标
-        g = np.clip(g, 0.0, [nx - 1.0, ny - 1.0, nz - 1.0])
+        hi = np.array([nx - 1.0, ny - 1.0, nz - 1.0], dtype=np.float64)
+        g_raw = (x - self.origin) / self.cell        # 未夹紧的网格局部坐标
+        clamped = (g_raw < 0.0) | (g_raw > hi)       # 严格位于定义域外的轴
+        g = np.clip(g_raw, 0.0, hi)
 
-        i = np.floor(g).astype(np.int64)
-        f = g - i                                    # 小数部分 ∈ [0, 1)
+        # 单元起点；G == hi 时退回到最后一个单元并令 f=1（保持上边界的内侧导数）
+        max_start = np.maximum(self.shape[0] - 2, 0), np.maximum(self.shape[1] - 2, 0), np.maximum(self.shape[2] - 2, 0)
+        i = np.minimum(np.floor(g).astype(np.int64),
+                       np.array(max_start, dtype=np.int64)[None, :])
+        f = g - i                                    # 小数部分 ∈ [0, 1]
         i0, j0, k0 = i[:, 0], i[:, 1], i[:, 2]
         i1 = np.minimum(i0 + 1, nx - 1)
         j1 = np.minimum(j0 + 1, ny - 1)
@@ -80,6 +94,10 @@ class SDF:
               + (c011 - c001) * (1 - fx) * fz + (c111 - c101) * fx * fz) / self.cell
         gz = ((c001 - c000) * (1 - fx) * (1 - fy) + (c101 - c100) * fx * (1 - fy)
               + (c011 - c010) * (1 - fx) * fy + (c111 - c110) * fx * fy) / self.cell
+        # 被夹紧的坐标轴上距离为常数延拓，因此对应梯度分量必须为 0
+        gx = np.where(clamped[:, 0], 0.0, gx)
+        gy = np.where(clamped[:, 1], 0.0, gy)
+        gz = np.where(clamped[:, 2], 0.0, gz)
         grad = np.stack([gx, gy, gz], axis=1)
 
         if single:
@@ -248,37 +266,40 @@ def _closest_on_triangles(P, Ai, Bi, Ci):
     return closest, dist2
 
 
-def _point_triangle_distance(V, F, query, k=64, q_chunk=4096):
-    """点到网格的**真实**最近距离。
+def _point_triangle_distance(V, F, query, k=64, q_chunk=2048, leaf_size=8):
+    """点到网格的**真实**最近距离（保证找到最近三角形，非启发式截断）。
 
     返回 (dist, closest, nearest_tri)：
     - dist        : (Q,)        最近距离（非负）
     - closest     : (Q, 3)      表面上的最近点
     - nearest_tri : (Q,)        最近三角形索引
 
-    实现：对三角形质心做 cKDTree，粗筛出每点最近的 ``k`` 个三角形，再对这些
-    候选精确计算点到三角形距离并取最小。对三角形尺寸较均匀的网格（本仓库所有
-    生成器均如此：sphere / box / icosphere / teapot），最近的三角形一定落在其
-    质心最近的 ``k`` 个候选内，因此结果是**精确**的；若网格三角形尺寸差异极大，
-    请调大 ``k``。``M <= k`` 时退化为对全部三角形的精确暴力。
-    """
-    from scipy.spatial import cKDTree
+    实现：
+    - 小网格（``M <= 256``）直接对全部三角形精确暴力。
+    - 大网格用三角形 AABB 层次包围盒（BVH）做**分支定界**：节点保存其子树
+      所有三角形的轴对齐包围盒；查询时按点到 AABB 的最近距离下界剪枝，
+      优先搜索较近子节点，并以当前已发现的最小距离作为上界淘汰不可能更近的
+      子树。只有下界不超过当前最优的三角形才会被精算，结果与全量暴力一致，
+      与三角形尺寸分布无关（不会因大三角形质心远而漏掉）。
 
+    ``k`` 仅为兼容旧调用而保留，不再使用。
+    """
     Q = query.shape[0]
     M = F.shape[0]
+    if M == 0:
+        raise ValueError("faces 不能为空")
     A = V[F[:, 0]]
     B = V[F[:, 1]]
     C = V[F[:, 2]]
-    centroids = (A + B + C) / 3.0
 
-    dist = np.full(Q, np.inf)
-    closest = np.zeros((Q, 3))
-    nearest = np.zeros(Q, dtype=np.int64)
-
-    if M <= k:
+    if M <= 256:
         # 小网格：直接对全部三角形精确计算
-        for s in range(0, Q, q_chunk):
-            e = min(s + q_chunk, Q)
+        chunk = max(1, min(q_chunk, 500_000 // M))
+        dist = np.empty(Q)
+        closest = np.zeros((Q, 3))
+        nearest = np.zeros(Q, dtype=np.int64)
+        for s in range(0, Q, chunk):
+            e = min(s + chunk, Q)
             n = e - s
             Ai = np.broadcast_to(A[None, :, :], (n, M, 3))
             Bi = np.broadcast_to(B[None, :, :], (n, M, 3))
@@ -286,33 +307,90 @@ def _point_triangle_distance(V, F, query, k=64, q_chunk=4096):
             cl, d2 = _closest_on_triangles(query[s:e], Ai, Bi, Ci)
             j = d2.argmin(axis=1)
             ii = np.arange(n)
-            dmin = d2[ii, j]
-            upd = dmin < dist[s:e]
-            dist[s:e] = np.minimum(dist[s:e], dmin)
-            closest[s:e] = np.where(upd[:, None], cl[ii, j], closest[s:e])
-            nearest[s:e] = np.where(upd, j, nearest[s:e])
+            closest[s:e] = cl[ii, j]
+            nearest[s:e] = j
+            dist[s:e] = d2[ii, j]
         return np.sqrt(dist), closest, nearest
 
-    # 大网格：质心 KD 树粗筛 + 精确距离
-    tree = cKDTree(centroids)
-    for s in range(0, Q, q_chunk):
-        e = min(s + q_chunk, Q)
-        P = query[s:e]
-        n = e - s
-        _, idx = tree.query(P, k=k)                 # (n, k)
-        Ai = A[idx]
-        Bi = B[idx]
-        Ci = C[idx]
-        cl, d2 = _closest_on_triangles(P, Ai, Bi, Ci)
-        j = d2.argmin(axis=1)
-        ii = np.arange(n)
-        dmin = d2[ii, j]
-        upd = dmin < dist[s:e]
-        dist[s:e] = np.minimum(dist[s:e], dmin)
-        closest[s:e] = np.where(upd[:, None], cl[ii, j], closest[s:e])
-        nearest[s:e] = np.where(upd, idx[ii, j], nearest[s:e])
+    nodes, root = _build_triangle_bvh(A, B, C, leaf_size=leaf_size)
+    best_d2 = np.full(Q, np.inf)
+    best_closest = np.zeros((Q, 3))
+    best_nearest = np.zeros(Q, dtype=np.int64)
 
-    return np.sqrt(dist), closest, nearest
+    def visit(node_id, ids):
+        bmin, bmax, tris, left, right = nodes[node_id]
+        lb = _aabb_dist2(query[ids], bmin, bmax)
+        active = lb <= best_d2[ids] + 1e-15        # inf 时全部通过
+        ids = ids[active]
+        if ids.size == 0:
+            return
+        if tris is not None:
+            cl, d2 = _closest_on_triangles(query[ids], A[tris], B[tris], C[tris])
+            j = d2.argmin(axis=1)
+            ii = np.arange(ids.size)
+            dmin = d2[ii, j]
+            upd = dmin < best_d2[ids]
+            if upd.any():
+                uids = ids[upd]
+                best_d2[uids] = dmin[upd]
+                best_closest[uids] = cl[ii[upd], j[upd]]
+                best_nearest[uids] = tris[j[upd]]
+            return
+
+        # 优先访问离点更近的子盒；较远子盒在更新上界后再按需访问
+        lb_l = _aabb_dist2(query[ids], nodes[left][0], nodes[left][1])
+        lb_r = _aabb_dist2(query[ids], nodes[right][0], nodes[right][1])
+        near_left = lb_l <= lb_r
+        if near_left.any():
+            ids_l = ids[near_left]
+            visit(left, ids_l)
+            visit(right, ids_l)
+        if (~near_left).any():
+            ids_r = ids[~near_left]
+            visit(right, ids_r)
+            visit(left, ids_r)
+
+    visit(root, np.arange(Q))
+    return np.sqrt(best_d2), best_closest, best_nearest
+
+
+def _aabb_dist2(P, bmin, bmax):
+    """点 P (n,3) 到轴对齐盒 [bmin, bmax] 的最近距离平方（点在盒内为 0）。"""
+    d = np.maximum(np.maximum(bmin - P, P - bmax), 0.0)
+    return (d * d).sum(axis=1)
+
+
+def _build_triangle_bvh(A, B, C, leaf_size=8):
+    """构建三角形 AABB 层次包围盒（按质心中位数递归二分）。返回 (nodes, root)。
+
+    每个节点为 ``(bmin, bmax, tris, left, right)``；叶节点 ``tris`` 为三角形索引，
+    内部节点 ``tris=None``。
+    """
+    tri_min = np.minimum(np.minimum(A, B), C)
+    tri_max = np.maximum(np.maximum(A, B), C)
+    centroids = (A + B + C) / 3.0
+    nodes = []
+
+    def build(idxs):
+        bmin = tri_min[idxs].min(axis=0)
+        bmax = tri_max[idxs].max(axis=0)
+        if idxs.size <= leaf_size:
+            node_id = len(nodes)
+            nodes.append((bmin, bmax, idxs, None, None))
+            return node_id
+        ext = centroids[idxs].max(axis=0) - centroids[idxs].min(axis=0)
+        axis = int(np.argmax(ext))
+        order = idxs[np.argsort(centroids[idxs, axis], kind="stable")]
+        mid = order.size // 2
+        node_id = len(nodes)
+        nodes.append(None)
+        left = build(order[:mid])
+        right = build(order[mid:])
+        nodes[node_id] = (bmin, bmax, None, left, right)
+        return node_id
+
+    root = build(np.arange(A.shape[0]))
+    return nodes, root
 
 
 # --------------------------------------------------------------------------- #

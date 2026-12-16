@@ -11,7 +11,7 @@
 """
 
 from .io_mesh import load_surface_mesh, save_obj
-from .rest_state import compute_rest_state
+from .rest_state import compute_rest_state, DegenerateTetrahedraError, degenerate_tet_indices
 from .graph_coloring import greedy_coloring, verify_coloring
 from .sdf import SDF, build_sdf
 from .tetrahedralize import tetrahedralize, extract_boundary_surface
@@ -21,6 +21,8 @@ __all__ = [
     "load_surface_mesh",
     "save_obj",
     "compute_rest_state",
+    "DegenerateTetrahedraError",
+    "degenerate_tet_indices",
     "greedy_coloring",
     "verify_coloring",
     "SDF",

@@ -206,6 +206,23 @@ def _disk_fan(radius, z, n_theta, outward=-1.0):
     return V, np.asarray(F, dtype=np.int64)
 
 
+def _disk_fan_from_ring(center, ring, outward=-1.0):
+    """用**已有**环顶点 ``ring``（索引数组）构造三角扇，避免重复顶点导致的开裂。
+
+    ``ring`` 须按逆时针顺序（俯视 +z）。``outward=+1`` 法线 +z，``-1`` 法线 -z。
+    """
+    ring = np.asarray(ring, dtype=np.int64)
+    n = ring.shape[0]
+    F = []
+    for j in range(n):
+        j1 = (j + 1) % n
+        if outward >= 0.0:
+            F.append([center, ring[j], ring[j1]])
+        else:
+            F.append([center, ring[j1], ring[j]])
+    return np.asarray(F, dtype=np.int64)
+
+
 def _make_tube(p0, p1, r0, r1, n_theta=24):
     """实心截锥管（两端封口）。p0→p1 为轴，r0→r1 为两端半径。返回 (V, F)（法线朝外）。"""
     p0 = np.asarray(p0, dtype=np.float64)
@@ -273,16 +290,20 @@ def _make_torus(center, normal, R, r, n_theta=32, n_phi=12):
 
 
 def make_teapot(R=1.0, wall=0.22, height=1.15, n_theta=64):
-    """程序化生成茶壶碰撞模型（水密、法线朝外）。
+    """程序化生成茶壶碰撞模型（静态障碍物，供 SDF 碰撞使用）。
 
-    结构：
+    结构（每部分均为水密闭合/带单一开口曲面，且**互不相交**，法线朝外）：
     - 壶身：绕 z 轴旋转体，含**外壁、内壁、有厚度的实体底部**，顶部**开口**（半径 r_in）。
       底部为实心底盘（厚度 = wall），因此从下方/内腔射线求交符号正确。
-    - 壶嘴：实心截锥管，从上侧伸出（实心、封口，不引入新空腔）。
-    - 壶把：实心圆环，从对侧伸出。
+    - 壶嘴：实心截锥管，从上侧伸出（实心、封口，底端置于外壁之外，不与壶身自相交）。
+    - 壶把：实心圆环，从对侧伸出（环面整体置于外壁之外，不与壶身自相交）。
 
     返回 (vertices, faces)，faces 为 int64。壶身内腔经顶部开口与外部连通，
     因此 SDF 符号满足：外部空气 d>0、内腔 d>0、实体壁 d<0、表面 d≈0。
+
+    注意：本模型为「壶身 + 壶嘴 + 壶把」三个水密部分的并集（面向 SDF 碰撞），
+    **不是**单一流形，不能直接送入 tetgen/fTetWild 做单个体积的四面体化。
+    茶壶在演示中是静态碰撞体，只需 SDF（见 scripts/build_sdf.py），无需四面体化。
     """
     r_in = max(R - wall, 0.05)
     H = height
@@ -297,12 +318,15 @@ def make_teapot(R=1.0, wall=0.22, height=1.15, n_theta=64):
     ]
     V_body, F_body = _revolve(profile, n_theta, closed=False)
 
-    # 底盘：外底面（法线 -z）+ 内底面（法线 +z），封住实体底部
-    V_ob, F_ob = _disk_fan(R, 0.0, n_theta, outward=-1.0)
-    F_ob += V_body.shape[0]
-    V_ib, F_ib = _disk_fan(r_in, t, n_theta, outward=+1.0)
-    F_ib += V_body.shape[0] + V_ob.shape[0]
-    V_body = np.concatenate([V_body, V_ob, V_ib], axis=0)
+    # 底盘 / 内底：复用旋转出的环顶点（焊接），保证壶身水密（无重复顶点开裂）。
+    # _revolve 顶点排布为 profile_i * n_theta + angle_j。
+    ring_outer_bottom = np.arange(n_theta)                      # profile 0：外壁底环
+    ring_inner_bottom = 3 * n_theta + np.arange(n_theta)        # profile 3：内壁底环
+    center_outer = V_body.shape[0]
+    center_inner = V_body.shape[0] + 1
+    V_body = np.concatenate([V_body, [[0.0, 0.0, 0.0], [0.0, 0.0, t]]], axis=0)
+    F_ob = _disk_fan_from_ring(center_outer, ring_outer_bottom, outward=-1.0)  # 外底面（法线 -z）
+    F_ib = _disk_fan_from_ring(center_inner, ring_inner_bottom, outward=+1.0)  # 内底面（法线 +z）
     F_body = np.concatenate([F_body, F_ob, F_ib], axis=0)
 
     parts_v = [V_body]
@@ -313,15 +337,16 @@ def make_teapot(R=1.0, wall=0.22, height=1.15, n_theta=64):
         parts_v.append(np.asarray(Vp, dtype=np.float64))
         parts_f.append(np.asarray(Fp, dtype=np.int64) + off)
 
-    # 壶嘴：从壶身外壁 (x>0) 斜向外下方伸出，底端不深入内腔
-    spout_in = np.array([R * 0.96, 0.0, H * 0.8])
+    # 壶嘴：从壶身外壁 (x>0) 斜向外下方伸出。底端完全置于外壁（r=R）**之外**，
+    # 避免与壶身壁自相交（TetGen 0.8.4 会因 facet 自相交失败）。
+    spout_in = np.array([R * 1.16, 0.0, H * 0.8])
     spout_out = np.array([R * 1.8, R * 0.5, H * 0.5])
     Vs, Fs = _make_tube(spout_in, spout_out, R * 0.14, R * 0.08, n_theta=24)
     _attach(Vs, Fs)
 
-    # 壶把：圆环，从壶身对侧 (x<0) 伸出，内缘嵌入外壁但不进入内腔
+    # 壶把：圆环，从壶身对侧 (x<0) 伸出，环面整体置于外壁（r=R）**之外**。
     handle_R = R * 0.5
-    handle_center = np.array([-(R + handle_R - 0.08), 0.0, H * 0.55])
+    handle_center = np.array([-R * 1.6, 0.0, H * 0.55])
     Vh, Fh = _make_torus(handle_center, np.array([0.0, 1.0, 0.0]),
                          handle_R, R * 0.07, n_theta=32, n_phi=12)
     _attach(Vh, Fh)

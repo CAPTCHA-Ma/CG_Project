@@ -289,6 +289,15 @@ def _delaunay(V, F, max_edge=None, **kwargs):
     if T.shape[0] == 0:
         raise RuntimeError("Delaunay 回退生成 0 个四面体，请改用 fTetWild/tetgen/pygalmesh")
 
+    # 剔除共球/共面退化单纯形（按网格尺度判定），避免退化单元进入静息量/导出
+    from .rest_state import degenerate_tet_indices
+    bad = degenerate_tet_indices(pts, T)
+    if bad.size:
+        T = np.delete(T, bad, axis=0)
+        print(f"[tetrahedralize] Delaunay 回退剔除 {bad.size} 个退化四面体，索引: {bad.tolist()}")
+        if T.shape[0] == 0:
+            raise RuntimeError("Delaunay 回退剔除退化单元后剩余 0 个四面体，请改用 fTetWild/tetgen/pygalmesh")
+
     Vt = pts
     # 去除未使用的顶点，重建索引
     used = np.unique(T)

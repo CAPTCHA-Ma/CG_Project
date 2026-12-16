@@ -61,17 +61,60 @@ def test_rest_state_orientation_flip():
 
 
 def test_rest_state_degenerate_tet():
-    # 4 点共面（det=0）：应返回有限量，而不是 np.linalg.inv 抛 LinAlgError
+    # 4 点共面（det=0）：必须按网格尺度识别为退化并报出单元索引，而不是返回伪有限值
+    from src.geometry.rest_state import DegenerateTetrahedraError
     V = np.array([
         [0.0, 0.0, 0.0],
         [1.0, 0.0, 0.0],
         [0.0, 1.0, 0.0],
         [1.0, 1.0, 0.0],
     ])
-    T = np.array([[0, 1, 2, 3]])
-    Dm_inv, W, _ = compute_rest_state(V, T)
-    assert W[0] > 0
-    assert np.all(np.isfinite(Dm_inv))
+    # 前两个有效（第二个体积很小但仍高于阈值），最后一个为共面退化 → 报索引 2
+    V = np.vstack([V, [[0.0, 0.0, 1.0]]])
+    T = np.array([
+        [0, 1, 2, 4],
+        [0, 1, 2, 3],  # 退化共面
+    ])
+    with pytest.raises(DegenerateTetrahedraError) as exc:
+        compute_rest_state(V, T)
+    assert np.array_equal(exc.value.indices, [1])
+    assert "1" in str(exc.value)
+    assert isinstance(exc.value, ValueError)
+
+
+def test_rest_state_degenerate_scale_invariant():
+    # 退化判定按网格尺度归一化：同一共面单元整体缩放到 1e-4 仍应被检出
+    from src.geometry.rest_state import DegenerateTetrahedraError
+    V = np.array([
+        [0.0, 0.0, 0.0],
+        [1.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0],
+        [1.0, 1.0, 0.0],
+    ]) * 1e-4
+    with pytest.raises(DegenerateTetrahedraError) as exc:
+        compute_rest_state(V, np.array([[0, 1, 2, 3]]))
+    assert np.array_equal(exc.value.indices, [0])
+
+
+def test_rest_state_valid_dm_dm_inv_identity():
+    # 所有有效单元必须满足 Dm @ Dm_inv ≈ I（含非对角、各向异性与定向翻转）
+    V = np.array([
+        [0.0, 0.0, 0.0],
+        [2.0, 0.2, 0.1],
+        [0.3, 1.5, -0.2],
+        [-0.1, 0.4, 1.2],
+        [1.0, 1.0, 1.0],
+    ])
+    T = np.array([
+        [0, 1, 2, 3],
+        [0, 2, 1, 4],  # 负定向，应被自动翻转为正
+    ])
+    Dm_inv, W, T_out = compute_rest_state(V, T)
+    assert np.all(W > 0)
+    X = V[T_out]                                    # (M, 4, 3)
+    Dm = np.transpose(X[:, 1:4, :] - X[:, 0:1, :], (0, 2, 1))
+    prod = np.matmul(Dm, Dm_inv)
+    assert np.allclose(prod, np.tile(np.eye(3), (len(T), 1, 1)), atol=1e-12)
 
 
 # --------------------------------------------------------------------------- #
@@ -321,6 +364,112 @@ def test_teapot_ball_drops_in():
     for z in np.linspace(1.3, 0.35, 8):
         d, _ = sdf.query_sdf(np.array([0.0, 0.0, z]))
         assert d > 0.0, f"下落路径 z={z:.2f} 处应可通行，但 d={d}"
+
+
+def test_teapot_watertight_parts():
+    # make_teapot 各部分应为水密曲面：每条边恰好被 2 个三角形共享（无开裂/非流形边），
+    # 且壶嘴/壶把不再与壶身自相交（因此可用作正确的 SDF 碰撞体）。
+    V, F = make_teapot()
+    E = np.sort(np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]], axis=0), axis=1)
+    _, cnt = np.unique(E, axis=0, return_counts=True)
+    bad = int((cnt != 2).sum())
+    assert bad == 0, f"存在 {bad} 条非流形边（cnt!=2）"
+
+
+def test_point_triangle_distance_uneven_triangle_sizes():
+    # 回归：不能只精算质心最近的 k=64 个三角形。
+    # 大三角形贴近查询点但质心远（~3.34），大量小三角形质心更近（1.9）但表面更远。
+    # 旧实现返回 1.9，全量精确结果为 0.1。
+    verts = [[-10.0, -10.0, -0.1], [10.0, -10.0, -0.1], [0.0, 10.0, -0.1]]
+    faces = [[0, 1, 2]]
+    rng = np.random.default_rng(7)
+    n_small = 300  # M=301 > 256，确保走 BVH 加速路径而非小网格暴力
+    dirs = rng.normal(size=(n_small, 3))
+    dirs /= np.linalg.norm(dirs, axis=1, keepdims=True)
+    for d in dirs:
+        c = 1.9 * d
+        ref = np.array([1.0, 0.0, 0.0]) if abs(d[0]) < 0.9 else np.array([0.0, 1.0, 0.0])
+        e1 = np.cross(d, ref)
+        e1 /= np.linalg.norm(e1)
+        e2 = np.cross(d, e1)
+        base = len(verts)
+        verts.extend([
+            (c + 0.01 * e1).tolist(),
+            (c - 0.005 * e1 + 0.01 * e2).tolist(),
+            (c - 0.005 * e1 - 0.01 * e2).tolist(),
+        ])
+        faces.append([base, base + 1, base + 2])
+    V = np.asarray(verts, dtype=np.float64)
+    F = np.asarray(faces, dtype=np.int64)
+    assert F.shape[0] > 64  # 确保会触发 KD 候选筛选路径
+
+    p = np.array([[0.0, 0.0, 0.0]])
+    dist, _, nearest = _point_triangle_distance(V, F, p)
+    assert np.isclose(dist[0], 0.1, atol=1e-6), f"最近距离应为 0.1，实际 {dist[0]}"
+    assert int(nearest[0]) == 0
+
+
+def test_query_sdf_outside_grid_rule_and_gradient():
+    # 回归：网格外距离按边界值常数延拓，梯度必须与有限差分一致（夹紧轴分量为 0）
+    V, F = make_sphere(1.0, 16, 32)
+    sdf = build_sdf(V, F, resolution=16, padding=0.3)
+    lo = sdf.origin
+    hi = sdf.origin + (np.asarray(sdf.shape, dtype=float) - 1.0) * sdf.cell
+    mid = 0.5 * (lo + hi)
+    eps = 1e-4
+
+    # 切向坐标避开网格节点（节点处三线性插值有折点，中心差分不等于单侧导数）
+    in_plane = mid + 0.37 * sdf.cell
+    outside_pts = [
+        np.array([lo[0] - 3.0 * sdf.cell, in_plane[1], in_plane[2]]),
+        np.array([hi[0] + 3.0 * sdf.cell, in_plane[1], in_plane[2]]),
+        np.array([in_plane[0], lo[1] - 3.0 * sdf.cell, in_plane[2]]),
+        np.array([in_plane[0], in_plane[1], hi[2] + 3.0 * sdf.cell]),
+    ]
+    for p in outside_pts:
+        d, g = sdf.query_sdf(p)
+        # 距离等于夹紧到边界后的查询值（域外常数延拓）
+        p_clamped = np.clip(p, lo, hi)
+        d_clamped, _ = sdf.query_sdf(p_clamped)
+        assert np.isclose(d, d_clamped, atol=1e-12)
+        # 解析梯度与中心有限差分逐分量一致
+        for ax in range(3):
+            e = np.zeros(3)
+            e[ax] = eps
+            fd = (sdf.query_sdf(p + e)[0] - sdf.query_sdf(p - e)[0]) / (2.0 * eps)
+            assert np.isclose(g[ax], fd, atol=1e-5), (
+                f"p={p} axis={ax}: grad={g[ax]} vs finite-diff={fd}"
+            )
+        # 越界轴梯度必须为 0（旧实现低侧边界返回 1）
+        out_axes = (p < lo) | (p > hi)
+        assert np.all(np.abs(g[out_axes]) < 1e-10)
+
+
+def test_requirements_ascii_for_windows_gbk():
+    # 回归：pip 24.2 在 Windows 默认 GBK 编码下解析 requirements.txt，
+    # 非 ASCII 注释会触发解码错误；requirements.txt 必须全为 ASCII。
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with open(os.path.join(root, "requirements.txt"), "rb") as f:
+        raw = f.read()
+    non_ascii = [b for b in raw if b >= 128]
+    assert not non_ascii, "requirements.txt 含非 ASCII 字节，Windows GBK 下 pip 可能解码失败"
+
+
+def test_teapot_sdf_npz_roundtrip():
+    # 碰撞组：make_teapot → build_sdf → SDF.to_npz → SDF.from_npz 可读回，符号约定正确
+    V, F = make_teapot()
+    sdf = build_sdf(V, F, resolution=40, padding=0.15)
+    with tempfile.TemporaryDirectory() as d:
+        p = os.path.join(d, "teapot_sdf.npz")
+        sdf.to_npz(p)
+        s2 = SDF.from_npz(p)
+        assert s2.shape == sdf.shape
+        assert np.isclose(s2.cell, sdf.cell)
+        assert np.allclose(s2.data, sdf.data)
+        # 内腔可通行（d>0）、实体壁为负（d<0）
+        d_cav, _ = s2.query_sdf(np.array([0.0, 0.0, 0.7]))
+        d_wall, _ = s2.query_sdf(np.array([0.87, 0.0, 0.7]))
+        assert d_cav > 0.0 and d_wall < 0.0
 
 
 if __name__ == "__main__":
