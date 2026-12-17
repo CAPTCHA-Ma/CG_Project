@@ -9,6 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import src.collision.collision as collision_mod
 from src.collision.collision import (
     add_plane_collision,
+    add_regularized_coulomb_friction_for_vertex,
     add_sdf_collision,
     add_sphere_sphere_for_vertex,
     add_tangential_friction_for_vertex,
@@ -170,3 +171,160 @@ def test_explicit_and_xpbd_baselines_step():
     assert np.all(np.isfinite(x_xpbd))
     assert np.all(np.isfinite(v_xpbd))
     assert np.allclose(x_xpbd[:3], rest[:3])
+    
+
+def test_spatial_hash_variable_radii():
+    x = np.array([[0.0, 0.0, 0.0], [0.5, 0.0, 0.0], [3.0, 0.0, 0.0]])
+    radii = np.array([0.5, 0.1, 0.1])
+    neighbors = find_spatial_hash_neighbors(x, radii, query_vertices=[0])
+    assert 1 in neighbors[0]
+    assert 2 not in neighbors[0]
+
+
+def test_friction_hessian_has_inv_dt_factor():
+    x_prev = np.array([[0.0, 0.0, 0.0]])
+    x = np.array([[0.1, 0.0, 0.0]])
+    dt = 0.01
+    kf = 50.0
+    solver = MockSolver(1)
+    add_tangential_friction_for_vertex(
+        0, x, x_prev, dt, np.array([0.0, 1.0, 0.0]), solver, kf=kf
+    )
+    assert np.isclose(solver.hessian[0, 0, 0], kf / dt, rtol=1e-6)
+    assert np.isclose(solver.hessian[0, 2, 2], kf / dt, rtol=1e-6)
+    assert np.isclose(solver.hessian[0, 1, 1], 0.0, atol=1e-9)
+
+
+def test_regularized_coulomb_hessian_has_inv_dt_factor():
+    x_prev = np.zeros((1, 3))
+    x = np.array([[0.1, 0.0, 0.0]])
+    dt = 0.01
+    mu = 0.5
+    load = 100.0
+    eps = 1e-8
+    solver = MockSolver(1)
+    add_regularized_coulomb_friction_for_vertex(
+        0,
+        x,
+        x_prev,
+        dt,
+        np.array([0.0, 1.0, 0.0]),
+        solver,
+        mu,
+        load,
+        eps,
+    )
+    speed = 0.1 / dt
+    expected = mu * load * eps / ((speed + eps) ** 2) / dt
+    assert np.isclose(solver.hessian[0, 0, 0], expected, rtol=1e-6)
+
+
+def test_neighbors_dict_and_list_are_equivalent():
+    x = np.array([[0.0, 0.0, 0.0], [0.1, 0.0, 0.0]])
+    radii = np.array([0.1, 0.1])
+    for neighbors in ([[1], []], {0: [1], 1: []}):
+        solver = MockSolver(2)
+        compute_collision_and_friction(
+            x,
+            x,
+            0.01,
+            [0],
+            solver,
+            neighbors=neighbors,
+            radii=radii,
+            k_sphere=1000.0,
+        )
+        assert solver.force[0, 0] < 0.0
+
+
+def test_xpbd_applies_contact_batch():
+    rest = np.array(
+        [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+        dtype=float,
+    )
+    tets = np.array([[0, 1, 2, 3]], dtype=np.int64)
+    x = rest.copy()
+    x[3, 1] = -0.2
+    v = np.zeros_like(x)
+
+    kwargs = dict(compliance=1e-4, fixed_vertices=[0, 1, 2])
+    without = XPBDSolver(rest, tets, **kwargs)
+    with_contact = XPBDSolver(rest, tets, **kwargs)
+    cb = make_contact_batch(plane_y=0.0, k_plane=1000.0)
+
+    x_without, _ = without.step(
+        x, v, 0.01, iterations=2, substeps=1, gravity=(0.0, 0.0, 0.0)
+    )
+    x_with, _ = with_contact.step(
+        x,
+        v,
+        0.01,
+        iterations=2,
+        substeps=1,
+        gravity=(0.0, 0.0, 0.0),
+        contact_batch=cb,
+    )
+    assert np.all(np.isfinite(x_with))
+    assert x_with[3, 1] > x_without[3, 1]
+
+
+def test_explicit_solver_passes_velocity_to_friction():
+    rest = np.array(
+        [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+        dtype=float,
+    )
+    tets = np.array([[0, 1, 2, 3]], dtype=np.int64)
+    x = rest.copy()
+    x[3, 1] = -0.01
+    v = np.zeros_like(x)
+    v[3, 0] = 1.0
+
+    def contact_batch(x_cur, vertices, accumulator, previous, dt):
+        for i in vertices:
+            if x_cur[i, 1] < 0.0:
+                add_tangential_friction_for_vertex(
+                    int(i),
+                    x_cur,
+                    previous,
+                    dt,
+                    np.array([0.0, 1.0, 0.0]),
+                    accumulator,
+                    kf=1.0,
+                )
+
+    solver = ExplicitSolver(
+        rest, tets, mu=100.0, lambda_=1000.0, fixed_vertices=[0, 1, 2]
+    )
+    _, v_with = solver.step(
+        x,
+        v,
+        0.01,
+        gravity=(0.0, 0.0, 0.0),
+        contact_batch=contact_batch,
+    )
+    _, v_without = solver.step(
+        x, v, 0.01, gravity=(0.0, 0.0, 0.0)
+    )
+    assert v_with[3, 0] < v_without[3, 0]
+
+
+def _cuda_available():
+    cp = collision_mod.cp
+    if cp is None:
+        return False
+    try:
+        return cp.cuda.runtime.getDeviceCount() > 0
+    except Exception:
+        return False
+
+
+@pytest.mark.skipif(not _cuda_available(), reason="CuPy with NVIDIA CUDA device is required")
+def test_make_device_contact_direct_plane():
+    cp = collision_mod.cp
+    cb = make_device_contact(plane_y=0.0, k_plane=1000.0)
+    x = cp.asarray([[0.0, -0.1, 0.0]], dtype=cp.float64)
+    vertices = cp.asarray([0], dtype=cp.int32)
+    previous = x.copy()
+    force, hessian = cb(x, vertices, previous, 0.01)
+    assert float(force[0, 1]) > 0.0
+    assert float(hessian[0, 1, 1]) > 0.0

@@ -82,7 +82,7 @@ def add_tangential_friction_for_vertex(
         return
 
     force = -kf * v_tangent
-    hessian = kf * (np.eye(3) - np.outer(n, n))
+    hessian = (kf / dt) * (np.eye(3) - np.outer(n, n))
     solver.add_force_hessian(i, force, hessian)
 
 
@@ -91,7 +91,12 @@ def add_regularized_coulomb_friction_for_vertex(
 ):
     i = int(i)
     n = _normalize(contact_normal)
-    if np.linalg.norm(n) < 1e-12 or dt <= 0.0 or friction_mu <= 0.0 or normal_load <= 0.0:
+    if (
+        np.linalg.norm(n) < 1e-12
+        or dt <= 0.0
+        or friction_mu <= 0.0
+        or normal_load <= 0.0
+    ):
         return
 
     v = (x[i] - x_prev[i]) / dt
@@ -101,7 +106,7 @@ def add_regularized_coulomb_friction_for_vertex(
     denom = speed + eps
 
     force = -friction_mu * normal_load * v_tangent / denom
-    k_t = friction_mu * normal_load * eps / (denom * denom)
+    k_t = friction_mu * normal_load * eps / (denom * denom) / dt
     hessian = k_t * (np.eye(3) - np.outer(n, n))
     solver.add_force_hessian(i, force, hessian)
 
@@ -109,12 +114,14 @@ def add_regularized_coulomb_friction_for_vertex(
 def build_spatial_hash(x, radii, cell_size=None):
     x = np.asarray(x, dtype=float)
     radii = np.asarray(radii, dtype=float)
+    positive = radii[radii > 0.0]
+    max_radius = float(positive.max()) if positive.size else 0.1
     if cell_size is None:
-        positive = radii[radii > 0.0]
-        cell_size = 2.0 * float(np.median(positive)) if positive.size else 0.1
-        if cell_size <= 1e-6:
-            cell_size = 0.1
+        cell_size = max(2.0 * max_radius, 1e-3)
     cell_size = float(cell_size)
+    if cell_size <= 0.0:
+        cell_size = max(2.0 * max_radius, 1e-3)
+
     keys = np.floor(x / cell_size).astype(np.int64)
     buckets = {}
     for idx, key in enumerate(map(tuple, keys)):
@@ -127,32 +134,46 @@ def find_spatial_hash_neighbors(
 ):
     x = np.asarray(x, dtype=float)
     radii = np.asarray(radii, dtype=float)
-    if len(x) == 0:
-        return {}
+    n = len(x)
+    if n == 0:
+        return []
+    if len(radii) != n:
+        raise ValueError("radii must have the same length as x")
 
     buckets, cell_size = build_spatial_hash(x, radii, cell_size)
-    if query_vertices is None:
-        query_vertices = np.arange(len(x))
-
     keys = np.floor(x / cell_size).astype(np.int64)
-    result = {}
-    for raw_i in query_vertices:
-        i = int(raw_i)
+    max_radius = float(np.max(radii))
+
+    query = range(n) if query_vertices is None else [int(i) for i in query_vertices]
+    result = [[] for _ in range(n)]
+
+    for i in query:
         ix, iy, iz = (int(v) for v in keys[i])
-        ri = float(radii[i])
-        candidates = []
-        for dx in (-1, 0, 1):
-            for dy in (-1, 0, 1):
-                for dz in (-1, 0, 1):
+        reach = max(
+            1,
+            int(np.ceil((float(radii[i]) + max_radius + float(margin)) / cell_size)),
+        )
+        for dx in range(-reach, reach + 1):
+            for dy in range(-reach, reach + 1):
+                for dz in range(-reach, reach + 1):
                     cell = (ix + dx, iy + dy, iz + dz)
                     for j in buckets.get(cell, ()):
                         if j == i:
                             continue
-                        dist = float(np.linalg.norm(x[i] - x[j]))
-                        if dist <= ri + float(radii[j]) + float(margin):
-                            candidates.append(j)
-        result[i] = candidates
+                        if np.linalg.norm(x[i] - x[j]) <= radii[i] + radii[j] + margin:
+                            result[i].append(j)
+
     return result
+
+def _neighbors_for(neighbors, i):
+    if neighbors is None:
+        return ()
+    if isinstance(neighbors, dict) or hasattr(neighbors, "get"):
+        return neighbors.get(int(i), ())
+    try:
+        return neighbors[int(i)]
+    except (IndexError, TypeError, KeyError):
+        return ()
 
 
 def compute_collision_and_friction(
@@ -226,7 +247,7 @@ def compute_collision_and_friction(
             )
         for i in batch:
             add_sphere_sphere_for_vertex(
-                i, neighbor_map.get(i, ()), x, radii_arr, solver, k=k_sphere
+                i, _neighbors_for(neighbor_map, i), x, radii_arr, solver, k=k_sphere
             )
 
 
@@ -286,19 +307,15 @@ def make_device_contact(
     sdf_query=None,
     neighbors=None,
     radii=None,
-    k_floor=1000.0,
     k_sdf=2000.0,
     k_sphere=1000.0,
     kf=50.0,
-    plane_y=0.0,
+    plane_y=None,
+    k_plane=1000.0,
     sdf_threshold=0.05,
     friction_mu=None,
     spatial_hash_cell=None,
 ):
-    """
-    Build callback for VBD_Solver(..., backend='cuda').step(device_contact=...).
-    Returns (force, hessian) as CuPy arrays for the current color batch.
-    """
     if cp is None:
         raise RuntimeError(
             "CuPy is required for device_contact. Install requirements-cuda.txt."
@@ -307,7 +324,15 @@ def make_device_contact(
     radii_np = None if radii is None else np.asarray(radii, dtype=float)
     neighbor_lists = None
     if neighbors is not None:
-        neighbor_lists = [np.asarray(n, dtype=np.int64) for n in neighbors]
+        if radii_np is None:
+            raise ValueError("neighbors requires radii")
+        if isinstance(neighbors, dict) or hasattr(neighbors, "get"):
+            neighbor_lists = [
+                np.asarray(neighbors.get(i, ()), dtype=np.int64)
+                for i in range(len(radii_np))
+            ]
+        else:
+            neighbor_lists = [np.asarray(n, dtype=np.int64) for n in neighbors]
 
     def callback(x, vertices, previous, dt):
         v_idx = cp.asarray(vertices)
@@ -318,16 +343,15 @@ def make_device_contact(
         hessian = cp.zeros((count, 3, 3), dtype=x.dtype)
         eye3 = cp.eye(3, dtype=x.dtype)
 
-        # Plane contact
-        y = x[v_idx, 1]
-        mask = y < plane_y
-        idx = cp.where(mask)[0]
-        if int(idx.size) > 0:
-            pen = plane_y - y[idx]
-            force[idx, 1] = force[idx, 1] + k_floor * pen
-            hessian[idx, 1, 1] = hessian[idx, 1, 1] + k_floor
+        if plane_y is not None:
+            y = x[v_idx, 1]
+            mask = y < plane_y
+            idx = cp.where(mask)[0]
+            if int(idx.size) > 0:
+                pen = plane_y - y[idx]
+                force[idx, 1] = force[idx, 1] + k_plane * pen
+                hessian[idx, 1, 1] = hessian[idx, 1, 1] + k_plane
 
-        # SDF contact and friction
         if sdf_query is not None:
             x_v_cpu = cp.asnumpy(x[v_idx])
             prev_v_cpu = cp.asnumpy(previous[v_idx])
@@ -345,9 +369,12 @@ def make_device_contact(
                         hessian[local_idx] + k_sdf * cp.outer(n_cp, n_cp)
                     )
 
-                if d < sdf_threshold and (kf > 0.0 or (friction_mu is not None and friction_mu > 0.0)):
+                if d < sdf_threshold and (
+                    kf > 0.0 or (friction_mu is not None and friction_mu > 0.0)
+                ):
                     v = (x_v_cpu[local_idx] - prev_v_cpu[local_idx]) / dt
                     v_t = v - np.dot(v, n) * n
+
                     if friction_mu is not None and friction_mu > 0.0:
                         load = k_sdf * max(-d, 0.0)
                         if load > 0.0:
@@ -357,7 +384,13 @@ def make_device_contact(
                             force[local_idx] = force[local_idx] + cp.asarray(
                                 f_t, dtype=x.dtype
                             )
-                            k_t = friction_mu * load * eps / (speed + eps) ** 2
+                            k_t = (
+                                friction_mu
+                                * load
+                                * eps
+                                / ((speed + eps) ** 2)
+                                / dt
+                            )
                             hessian[local_idx] = hessian[local_idx] + k_t * (
                                 eye3 - cp.outer(n_cp, n_cp)
                             )
@@ -366,11 +399,10 @@ def make_device_contact(
                         force[local_idx] = force[local_idx] + cp.asarray(
                             f_t, dtype=x.dtype
                         )
-                        hessian[local_idx] = hessian[local_idx] + kf * (
+                        hessian[local_idx] = hessian[local_idx] + (kf / dt) * (
                             eye3 - cp.outer(n_cp, n_cp)
                         )
 
-        # Sphere-sphere contact using adjacency or spatial-hash lookup
         if radii_np is not None:
             if neighbor_lists is None:
                 x_all_cpu = cp.asnumpy(x)
@@ -380,11 +412,11 @@ def make_device_contact(
                     query_vertices=vertices_cpu,
                     cell_size=spatial_hash_cell,
                 )
-                local_neighbors = [neighbor_map.get(int(i), ()) for i in vertices_cpu]
-            else:
                 local_neighbors = [
-                    neighbor_lists[int(i)] for i in vertices_cpu
+                    _neighbors_for(neighbor_map, int(i)) for i in vertices_cpu
                 ]
+            else:
+                local_neighbors = [neighbor_lists[int(i)] for i in vertices_cpu]
 
             for local_idx, i_global in enumerate(vertices_cpu):
                 i_global = int(i_global)
@@ -403,8 +435,8 @@ def make_device_contact(
                         continue
                     n_cp = dx / dist
                     force[local_idx] = force[local_idx] + k_sphere * pen * n_cp
-                    hessian[local_idx] = (
-                        hessian[local_idx] + k_sphere * cp.outer(n_cp, n_cp)
+                    hessian[local_idx] = hessian[local_idx] + k_sphere * cp.outer(
+                        n_cp, n_cp
                     )
 
         return force, hessian

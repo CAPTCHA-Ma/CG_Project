@@ -71,6 +71,8 @@ class ExplicitSolver:
         x = previous.copy()
         v = np.asarray(velocities, dtype=float).copy()
 
+        contact_previous = x - dt * v
+
         gradient = self._internal_gradient(x)
         hessian = np.zeros((self.vertex_count, 3, 3), dtype=float)
 
@@ -79,11 +81,11 @@ class ExplicitSolver:
             readonly = vertices.view()
             readonly.flags.writeable = False
             accumulator = ContactAccumulator(vertices, gradient, hessian)
-            contact_batch(x, readonly, accumulator, previous, dt)
+            contact_batch(x, readonly, accumulator, contact_previous, dt)
 
         if collision is not None:
             for i in range(self.vertex_count):
-                g, H = collision(i, x, previous, dt)
+                g, H = collision(i, x, contact_previous, dt)
                 gradient[i] += np.asarray(g, dtype=float)
                 hessian[i] += np.asarray(H, dtype=float)
 
