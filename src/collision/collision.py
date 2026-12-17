@@ -106,10 +106,19 @@ def add_regularized_coulomb_friction_for_vertex(
     denom = speed + eps
 
     force = -friction_mu * normal_load * v_tangent / denom
-    k_t = friction_mu * normal_load * eps / (denom * denom) / dt
-    hessian = k_t * (np.eye(3) - np.outer(n, n))
-    solver.add_force_hessian(i, force, hessian)
+    P_t = np.eye(3) - np.outer(n, n)
+    c = friction_mu * normal_load / dt
 
+    if speed > 1e-12:
+        v_hat = v_tangent / speed
+        hessian = c * (
+            P_t / denom
+            - (speed / (denom * denom)) * np.outer(v_hat, v_hat)
+        )
+    else:
+        hessian = (c / denom) * P_t
+
+    solver.add_force_hessian(i, force, hessian)
 
 def build_spatial_hash(x, radii, cell_size=None):
     x = np.asarray(x, dtype=float)
@@ -384,16 +393,19 @@ def make_device_contact(
                             force[local_idx] = force[local_idx] + cp.asarray(
                                 f_t, dtype=x.dtype
                             )
-                            k_t = (
-                                friction_mu
-                                * load
-                                * eps
-                                / ((speed + eps) ** 2)
-                                / dt
-                            )
-                            hessian[local_idx] = hessian[local_idx] + k_t * (
-                                eye3 - cp.outer(n_cp, n_cp)
-                            )
+                            denom = speed + eps
+                            P_t = eye3 - cp.outer(n_cp, n_cp)
+                            c = friction_mu * load / dt
+                            if speed > 1e-12:
+                                v_hat = cp.asarray(v_t / speed, dtype=x.dtype)
+                                H_t = c * (
+                                    P_t / denom
+                                    - (speed / (denom * denom))
+                                    * cp.outer(v_hat, v_hat)
+                                )
+                            else:
+                                H_t = (c / denom) * P_t
+                            hessian[local_idx] = hessian[local_idx] + H_t
                     elif kf > 0.0:
                         f_t = -kf * v_t
                         force[local_idx] = force[local_idx] + cp.asarray(

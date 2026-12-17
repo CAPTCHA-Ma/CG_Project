@@ -132,41 +132,38 @@ class XPBDSolver:
             )
             lam = np.zeros(len(self.edges), dtype=float)
 
+            # 顺序 Gauss-Seidel 距离约束更新，避免共享顶点的约束同时修正导致发散
             for _ in range(int(iterations)):
-                p0 = x[self.edges[:, 0]]
-                p1 = x[self.edges[:, 1]]
-                d = p1 - p0
-                length = np.linalg.norm(d, axis=1)
-                valid = length > 1e-12
+                for e in range(len(self.edges)):
+                    i0 = int(self.edges[e, 0])
+                    i1 = int(self.edges[e, 1])
+                    p0 = x[i0]
+                    p1 = x[i1]
+                    d = p1 - p0
+                    length = float(np.linalg.norm(d))
+                    if length <= 1e-12:
+                        continue
 
-                C = np.zeros_like(length)
-                C[valid] = length[valid] - self.rest_lengths[valid]
+                    C = length - self.rest_lengths[e]
+                    w0 = self.inv_mass[i0]
+                    w1 = self.inv_mass[i1]
+                    wsum = w0 + w1 + alpha_tilde
+                    if wsum <= 1e-12:
+                        continue
 
-                w0 = self.inv_mass[self.edges[:, 0]]
-                w1 = self.inv_mass[self.edges[:, 1]]
-                wsum = w0 + w1 + alpha_tilde
+                    delta_lam = (-C - alpha_tilde * lam[e]) / wsum
+                    lam[e] += delta_lam
+                    direction = d / length
+                    x[i0] -= (w0 * delta_lam) * direction
+                    x[i1] += (w1 * delta_lam) * direction
 
-                delta_lam = np.zeros_like(C)
-                good = valid & (wsum > 1e-12)
-                delta_lam[good] = (
-                    -C[good] - alpha_tilde * lam[good]
-                ) / wsum[good]
-                lam[good] += delta_lam[good]
-
-                direction = np.zeros_like(d)
-                direction[valid] = d[valid] / length[valid, None]
-
-                corr0 = -(w0 * delta_lam)[:, None] * direction
-                corr1 = +(w1 * delta_lam)[:, None] * direction
-
-                np.add.at(x, self.edges[:, 0], corr0)
-                np.add.at(x, self.edges[:, 1], corr1)
                 x[self.fixed] = x_prev[self.fixed]
 
-                self._apply_contact_correction(
-                    x, x_prev, sub_dt, collision, contact_batch
-                )
-                x[self.fixed] = x_prev[self.fixed]
+            # 力形式的接触修正每个子步只施加一次，避免随迭代次数线性放大
+            self._apply_contact_correction(
+                x, x_prev, sub_dt, collision, contact_batch
+            )
+            x[self.fixed] = x_prev[self.fixed]
 
             v = (x - x_prev) / sub_dt
             v[self.fixed] = 0.0
