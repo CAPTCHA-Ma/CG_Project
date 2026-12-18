@@ -1,6 +1,9 @@
-# Role 1: geometry preprocessing and parallel topology group dependencies
-# NOTE: keep this file pure ASCII so pip on Windows default (GBK/cp936) locale can parse it.
+# Core dependencies
 numpy>=1.24
-scipy>=1.10          # SDF nearest-point queries and Delaunay fallback tetrahedralization
-tetgen>=0.8          # primary tetrahedralization backend (prebuilt Windows wheel, no compiler needed)
-pytest>=7            # unit tests
+pytest>=7
+
+# Role 1: geometry preprocessing and parallel topology group dependencies
+scipy>=1.10
+tetgen>=0.8
+
+# CUDA dependencies are managed separately in requirements-cuda.txt
