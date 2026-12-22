@@ -6,10 +6,28 @@ from unittest.mock import patch
 import numpy as np
 
 from src.viewer.core import Controller
-from src.viewer.physics import VBDSimulation, sphere_mesh
+from src.viewer.physics import StepMetrics, VBDSimulation, sphere_mesh
 
 
 class PhysicsViewerTests(unittest.TestCase):
+    def test_benchmark_metrics_leave_trajectory_unchanged(self):
+        measured = VBDSimulation()
+        reference = VBDSimulation()
+        gravity = np.array([0.0, -9.81, 0.0])
+        samples = []
+        for _ in range(55):
+            metrics = StepMetrics()
+            measured.step(gravity, None, metrics=metrics)
+            reference.step(gravity, None)
+            samples.append(metrics)
+        self.assertEqual(samples[0].active_pairs, 0)
+        self.assertTrue(any(sample.ground_contacts for sample in samples))
+        self.assertTrue(any(sample.candidate_pairs and sample.active_pairs for sample in samples))
+        self.assertTrue(all(0 <= sample.contact_ns <= sample.solver_ns for sample in samples))
+        for actual, expected in zip(measured.bodies, reference.bodies):
+            np.testing.assert_array_equal(actual.x, expected.x)
+            np.testing.assert_array_equal(actual.v, expected.v)
+
     def test_archive_mapping_gravity_and_reset(self):
         mesh = sphere_mesh((0, 0, 0), 1)
         with tempfile.TemporaryDirectory() as folder:

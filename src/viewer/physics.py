@@ -1,7 +1,9 @@
 """Role 1 tetrahedra -> role 2 VBD with role 3 contacts -> viewer surfaces."""
 
+from dataclasses import dataclass
 from itertools import combinations
 from pathlib import Path
+from time import perf_counter_ns
 
 import numpy as np
 
@@ -30,9 +32,31 @@ PROXY_RADIUS = 0.32
 PROXY_INSET = 0.25
 
 
-def sphere_mesh(center, radius):
+@dataclass
+class StepMetrics:
+    search_ns: int = 0
+    contact_ns: int = 0
+    solver_ns: int = 0
+    readback_ns: int = 0
+    surface_ns: int = 0
+    candidate_pairs: int = 0
+    active_pairs: int = 0
+    ground_contacts: int = 0
+
+
+@dataclass
+class ContactCounter:
+    metrics: StepMetrics
+    accumulator: object
+
+    def add_force_hessian(self, vertex, force, hessian):
+        self.metrics.active_pairs += 1
+        self.accumulator.add_force_hessian(vertex, force, hessian)
+
+
+def sphere_mesh(center, radius, subdivisions=1):
     # A convex sphere admits a compact tet fan without an external mesher.
-    points, faces = make_icosphere(radius, subdivisions=1)
+    points, faces = make_icosphere(radius, subdivisions=subdivisions)
     vertices = np.vstack((np.zeros(3), points)) + center
     tets = np.column_stack((np.zeros(len(faces), dtype=int), faces + 1))
     inv, volumes, tets = compute_rest_state(vertices, tets)
@@ -97,15 +121,28 @@ class Solid(Body):
         accel *= min(1.0, 65 / max(np.linalg.norm(accel), 1e-8))
         return weights[:, None] * self.mass * accel
 
-    def advance(self, gravity, grab, dt, iterations, contact):
+    def advance(self, gravity, grab, dt, iterations, contact, metrics=None):
         self.solver.material = MATERIALS[self.stiffness]
         forces = self.grab_forces(grab) if grab and grab.body is self else None
+        if metrics is not None:
+            start = perf_counter_ns()
         x, v = self.solver.step(self.x, self.v, dt, gravity=gravity, iterations=iterations,
                                 external_forces=forces, contact_batch=contact)
+        if metrics is not None:
+            # The CUDA solver synchronizes its final finite-state check before returning.
+            metrics.solver_ns += perf_counter_ns() - start
         if self.solver.backend == "cuda":
+            if metrics is not None:
+                start = perf_counter_ns()
             x, v = x.get(), v.get()
+            if metrics is not None:
+                metrics.readback_ns += perf_counter_ns() - start
         self.x, self.v = x, v
+        if metrics is not None:
+            start = perf_counter_ns()
         self.sync()
+        if metrics is not None:
+            metrics.surface_ns += perf_counter_ns() - start
 
 
 def ground_contact(x, vertices, accumulator, previous, dt):
@@ -119,7 +156,7 @@ def ground_contact(x, vertices, accumulator, previous, dt):
             )
 
 
-def sphere_contacts(solids, dt, gravity):
+def sphere_contacts(solids, dt, gravity, metrics=None):
     """Freeze the other spheres at a common prediction, independent of solve order."""
     centers, offsets, bounds = [], [], []
     for solid in solids:
@@ -156,23 +193,28 @@ def sphere_contacts(solids, dt, gravity):
             others = [n + j for j in neighbors[start + local] if owners[j] != index]
             if others:
                 pairs[vertex] = others
-        callbacks.append(proxy_contact(solid, proxies, radii, pairs, offsets[index])
+        if metrics is not None:
+            metrics.candidate_pairs += sum(map(len, pairs.values()))
+        callbacks.append(proxy_contact(solid, proxies, radii, pairs, offsets[index], metrics)
                          if pairs else ground_contact)
         start += len(vertices)
     return callbacks
 
 
-def proxy_contact(solid, proxies, radii, pairs, offset):
+def proxy_contact(solid, proxies, radii, pairs, offset, metrics=None):
     # The first n slots use solver indices. Neighbors reference the read-only tail.
     points = np.vstack((solid.x, proxies))
     sizes = np.r_[np.full(len(solid.x), PROXY_RADIUS * solid.radius), radii]
 
     def callback(x, vertices, accumulator, previous, dt):
         ground_contact(x, vertices, accumulator, previous, dt)
+        pair_accumulator = accumulator
+        if metrics is not None:
+            pair_accumulator = ContactCounter(metrics, accumulator)
         for i in vertices:
             if i in pairs:
                 points[i] = x[i] + offset[i]
-                add_sphere_sphere_for_vertex(i, pairs[i], points, sizes, accumulator, k=650)
+                add_sphere_sphere_for_vertex(i, pairs[i], points, sizes, pair_accumulator, k=650)
 
     return callback
 
@@ -185,11 +227,22 @@ def with_obstacle(contact, obstacle):
     return callback
 
 
+def timed_contact(contact, metrics):
+    def callback(x, vertices, accumulator, previous, dt):
+        start = perf_counter_ns()
+        metrics.ground_contacts += np.count_nonzero(x[vertices, 1] < 0)
+        contact(x, vertices, accumulator, previous, dt)
+        metrics.contact_ns += perf_counter_ns() - start
+
+    return callback
+
+
 class VBDSimulation:
     dt = 1 / 60
     max_steps_per_frame = 1
 
-    def __init__(self, mesh=None, *, backend="cpu", iterations=2, obstacle=None):
+    def __init__(self, mesh=None, *, backend="cpu", iterations=2, obstacle=None,
+                 subdivisions=1, single_sphere=False):
         self.iterations = iterations
         self.label = f"VBD / {backend.upper()}"
         self.solids = []
@@ -198,12 +251,15 @@ class VBDSimulation:
                 self.solids.append(Solid(archive, Path(mesh).stem, (0.2, 0.4, 0.91),
                                          "standard", backend))
         else:
-            for i, (center, radius, color, stiffness) in enumerate([
+            spheres = [
                 ((-1.15, 1.24, 0.08), 0.88, (0.20, 0.40, 0.91), "standard"),
                 ((-0.15, 2.76, -0.18), 0.69, (0.99, 0.42, 0.23), "soft"),
                 ((1.44, 0.85, 0.23), 0.62, (0.57, 0.39, 0.90), "firm"),
-            ]):
-                self.solids.append(Solid(sphere_mesh(center, radius), f"Sphere {i + 1:02}",
+            ]
+            if single_sphere:
+                spheres = spheres[:1]
+            for i, (center, radius, color, stiffness) in enumerate(spheres):
+                self.solids.append(Solid(sphere_mesh(center, radius, subdivisions), f"Sphere {i + 1:02}",
                                          color, stiffness, backend))
         self.bodies = list(self.solids)
         self.obstacle_contact = None
@@ -219,9 +275,18 @@ class VBDSimulation:
         for solid in self.solids:
             solid.reset()
 
-    def step(self, gravity, grab):
-        contacts = sphere_contacts(self.solids, self.dt, gravity) if len(self.solids) > 1 else [ground_contact]
+    def step(self, gravity, grab, *, metrics=None):
+        if len(self.solids) > 1:
+            if metrics is not None:
+                start = perf_counter_ns()
+            contacts = sphere_contacts(self.solids, self.dt, gravity, metrics)
+            if metrics is not None:
+                metrics.search_ns += perf_counter_ns() - start
+        else:
+            contacts = [ground_contact]
         for solid, contact in zip(self.solids, contacts):
             if self.obstacle_contact is not None:
                 contact = with_obstacle(contact, self.obstacle_contact)
-            solid.advance(gravity, grab, self.dt, self.iterations, contact)
+            if metrics is not None:
+                contact = timed_contact(contact, metrics)
+            solid.advance(gravity, grab, self.dt, self.iterations, contact, metrics)
