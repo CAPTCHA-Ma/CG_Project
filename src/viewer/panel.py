@@ -120,7 +120,9 @@ class Panel:
         self.sidebar(h, 78 if w < 670 else 16)
         self.toolbar(w)
         ui.PopStyleColor(len(colors))
-        status = f"{'运行中' if self.c.playing else '已暂停'}    {self.c.frame} 帧    {ui.GetIO().Framerate:.0f} FPS"
+        engine = getattr(self.c.simulation, "label", "Demo")
+        status = (f"{engine}    {'运行中' if self.c.playing else '已暂停'}    "
+                  f"{self.c.frame} 步    {ui.GetIO().Framerate:.0f} FPS")
         ui.PushFont(None, 16)
         ui.GetBackgroundDrawList().AddText((w - ui.CalcTextSize(status)[0] - 22, h - 34), MUTED, status)
         ui.PopFont()
@@ -226,7 +228,7 @@ class Panel:
                     1,
                 )
         rows = [
-            ("质量", f"{body.mass:g} kg"),
+            ("质量", f"{body.mass:.4g} kg" if body.dynamic else "固定"),
             ("顶点 / 三角面", f"{len(body.positions):,} / {len(body.faces):,}"),
         ]
         if body.tet_count is not None:

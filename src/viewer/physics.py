@@ -1,0 +1,227 @@
+"""Role 1 tetrahedra -> role 2 VBD with role 3 contacts -> viewer surfaces."""
+
+from itertools import combinations
+from pathlib import Path
+
+import numpy as np
+
+from src.collision import (
+    add_plane_collision,
+    add_regularized_coulomb_friction_for_vertex,
+    add_sphere_sphere_for_vertex,
+    find_spatial_hash_neighbors,
+    make_contact_batch,
+    make_sdf_query_from_mesh_data,
+)
+from src.geometry import compute_rest_state, extract_boundary_surface, greedy_coloring
+from src.geometry.test_meshes import make_icosphere
+from src.solver import StableNeoHookean, VBD_Solver
+
+from .core import Body, Grab
+
+
+MATERIALS = {
+    "soft": StableNeoHookean(35, 140),
+    "standard": StableNeoHookean(120, 480),
+    "firm": StableNeoHookean(480, 1920),
+}
+GROUND_K = 1800.0
+PROXY_RADIUS = 0.32
+PROXY_INSET = 0.25
+
+
+def sphere_mesh(center, radius):
+    # A convex sphere admits a compact tet fan without an external mesher.
+    points, faces = make_icosphere(radius, subdivisions=1)
+    vertices = np.vstack((np.zeros(3), points)) + center
+    tets = np.column_stack((np.zeros(len(faces), dtype=int), faces + 1))
+    inv, volumes, tets = compute_rest_state(vertices, tets)
+    colors, _ = greedy_coloring(tets, len(vertices))
+    return dict(vertices=vertices, tets=tets, Dm_inv=inv, W=volumes, colors=colors,
+                **extract_boundary_surface(vertices, tets))
+
+
+class Solid(Body):
+    """One solver per body keeps material changes independent."""
+
+    def __init__(self, mesh, name, color, stiffness, backend):
+        self.rest = np.array(mesh["vertices"], dtype=float)
+        # Raw models are often centered at the origin, straddling the floor.
+        if self.rest[:, 1].min() < 0:
+            self.rest[:, 1] += 0.1 * np.ptp(self.rest[:, 1]) - self.rest[:, 1].min()
+        self.surface = np.asarray(mesh["surface_indices"])
+        faces = np.asarray(mesh["surface_F"])
+        for indices, ndim, limit in ((self.surface, 1, len(self.rest)), (faces, 2, len(self.surface))):
+            if (indices.ndim != ndim or not indices.size or indices.dtype.kind not in "iu"
+                    or indices.min() < 0 or indices.max() >= limit):
+                raise ValueError("Invalid surface_indices or surface_F in mesh archive")
+        if faces.shape[1] != 3 or len(np.unique(self.surface)) != len(self.surface):
+            raise ValueError("Expected triangles and unique surface vertex indices")
+        material = MATERIALS[stiffness]
+        self.solver = VBD_Solver.from_mesh_data(
+            mesh, mu=material.mu, lambda_=material.lambda_, damping=0.008, backend=backend,
+        )
+        # Lumped masses at the solver's default density of 1 kg/m³.
+        self.masses = np.zeros(len(self.rest))
+        np.add.at(self.masses, mesh["tets"].ravel(), np.repeat(mesh["W"] / 4, 4))
+        points = self.rest[self.surface]
+        self.radius = np.linalg.norm(points - points.mean(axis=0), axis=1).max()
+        super().__init__(name, points, faces, np.zeros_like(points), color,
+                         float(self.masses.sum()), stiffness, tet_count=len(mesh["tets"]))
+        self.reset()
+
+    @property
+    def center(self):
+        return np.average(self.x, axis=0, weights=self.masses)
+
+    @property
+    def velocity(self):
+        return np.average(self.v, axis=0, weights=self.masses)
+
+    def reset(self):
+        self.x = self.rest.copy()
+        self.v = np.zeros_like(self.x)
+        self.sync()
+
+    def sync(self):
+        self.positions[:] = self.x[self.surface]
+        self.velocities[:] = self.v[self.surface]
+
+    def grab_forces(self, grab: Grab):
+        i = self.surface[grab.vertex]
+        # Distribute a bounded spring over a material patch, even after deformation.
+        r2 = np.sum((self.rest - self.rest[i]) ** 2, axis=1)
+        weights = self.masses * (0.05 + np.exp(-r2 / (0.45 * self.radius) ** 2))
+        weights /= weights.sum()
+        accel = 300 * (grab.target - self.x[i]) - 24 * (weights @ self.v)
+        accel *= min(1.0, 65 / max(np.linalg.norm(accel), 1e-8))
+        return weights[:, None] * self.mass * accel
+
+    def advance(self, gravity, grab, dt, iterations, contact):
+        self.solver.material = MATERIALS[self.stiffness]
+        forces = self.grab_forces(grab) if grab and grab.body is self else None
+        x, v = self.solver.step(self.x, self.v, dt, gravity=gravity, iterations=iterations,
+                                external_forces=forces, contact_batch=contact)
+        if self.solver.backend == "cuda":
+            x, v = x.get(), v.get()
+        self.x, self.v = x, v
+        self.sync()
+
+
+def ground_contact(x, vertices, accumulator, previous, dt):
+    touching = vertices[x[vertices, 1] < 0]
+    if len(touching):
+        add_plane_collision(x, touching, accumulator, k=GROUND_K)
+        for i in touching:
+            add_regularized_coulomb_friction_for_vertex(
+                i, x, previous, dt, (0, 1, 0), accumulator, friction_mu=0.32,
+                normal_load=-GROUND_K * x[i, 1], eps_u=0.15,
+            )
+
+
+def sphere_contacts(solids, dt, gravity):
+    """Freeze the other spheres at a common prediction, independent of solve order."""
+    centers, offsets, bounds = [], [], []
+    for solid in solids:
+        points = solid.positions + dt * solid.velocities + dt**2 * np.asarray(gravity)
+        # Inset proxies so the contact surface stays close to the visible mesh.
+        offset = np.zeros_like(solid.x)
+        offset[solid.surface] = PROXY_INSET * (points.mean(axis=0) - points)
+        offsets.append(offset)
+        centers.append(points + offset[solid.surface])
+        r = PROXY_RADIUS * solid.radius
+        bounds.append((centers[-1].min(axis=0) - r, centers[-1].max(axis=0) + r))
+
+    # Only hash proxies inside another body's expanded bounding box.
+    candidates = [np.zeros(len(p), dtype=bool) for p in centers]
+    for a, b in combinations(range(len(solids)), 2):
+        for i, j in ((a, b), (b, a)):
+            lo, hi = bounds[j]
+            r = PROXY_RADIUS * solids[i].radius
+            candidates[i] |= np.all((centers[i] >= lo - r) & (centers[i] <= hi + r), axis=1)
+    if sum(mask.any() for mask in candidates) < 2:
+        return [ground_contact] * len(solids)
+
+    proxies = np.vstack([p[mask] for p, mask in zip(centers, candidates)])
+    owners = np.repeat(np.arange(len(solids)), [mask.sum() for mask in candidates])
+    radii = np.array([PROXY_RADIUS * s.radius for s in solids])[owners]
+    neighbors = find_spatial_hash_neighbors(proxies, radii)
+    callbacks = []
+    start = 0
+    for index, solid in enumerate(solids):
+        pairs = {}
+        n = len(solid.x)
+        vertices = solid.surface[candidates[index]]
+        for local, vertex in enumerate(vertices):
+            others = [n + j for j in neighbors[start + local] if owners[j] != index]
+            if others:
+                pairs[vertex] = others
+        callbacks.append(proxy_contact(solid, proxies, radii, pairs, offsets[index])
+                         if pairs else ground_contact)
+        start += len(vertices)
+    return callbacks
+
+
+def proxy_contact(solid, proxies, radii, pairs, offset):
+    # The first n slots use solver indices. Neighbors reference the read-only tail.
+    points = np.vstack((solid.x, proxies))
+    sizes = np.r_[np.full(len(solid.x), PROXY_RADIUS * solid.radius), radii]
+
+    def callback(x, vertices, accumulator, previous, dt):
+        ground_contact(x, vertices, accumulator, previous, dt)
+        for i in vertices:
+            if i in pairs:
+                points[i] = x[i] + offset[i]
+                add_sphere_sphere_for_vertex(i, pairs[i], points, sizes, accumulator, k=650)
+
+    return callback
+
+
+def with_obstacle(contact, obstacle):
+    def callback(x, vertices, accumulator, previous, dt):
+        contact(x, vertices, accumulator, previous, dt)
+        obstacle(x, vertices, accumulator, previous, dt)
+
+    return callback
+
+
+class VBDSimulation:
+    dt = 1 / 60
+    max_steps_per_frame = 1
+
+    def __init__(self, mesh=None, *, backend="cpu", iterations=2, obstacle=None):
+        self.iterations = iterations
+        self.label = f"VBD / {backend.upper()}"
+        self.solids = []
+        if mesh is not None:
+            with np.load(mesh, allow_pickle=False) as archive:
+                self.solids.append(Solid(archive, Path(mesh).stem, (0.2, 0.4, 0.91),
+                                         "standard", backend))
+        else:
+            for i, (center, radius, color, stiffness) in enumerate([
+                ((-1.15, 1.24, 0.08), 0.88, (0.20, 0.40, 0.91), "standard"),
+                ((-0.15, 2.76, -0.18), 0.69, (0.99, 0.42, 0.23), "soft"),
+                ((1.44, 0.85, 0.23), 0.62, (0.57, 0.39, 0.90), "firm"),
+            ]):
+                self.solids.append(Solid(sphere_mesh(center, radius), f"Sphere {i + 1:02}",
+                                         color, stiffness, backend))
+        self.bodies = list(self.solids)
+        self.obstacle_contact = None
+        if obstacle is not None:
+            with np.load(obstacle, allow_pickle=False) as archive:
+                query = make_sdf_query_from_mesh_data(archive)
+                self.obstacle_contact = make_contact_batch(sdf_query=query, friction_mu=0.32)
+                points = archive["vertices"][archive["surface_indices"]]
+                self.bodies.append(Body(Path(obstacle).stem, points, archive["surface_F"],
+                                        np.zeros_like(points), (0.4, 0.65, 0.75), 0, dynamic=False))
+
+    def reset(self):
+        for solid in self.solids:
+            solid.reset()
+
+    def step(self, gravity, grab):
+        contacts = sphere_contacts(self.solids, self.dt, gravity) if len(self.solids) > 1 else [ground_contact]
+        for solid, contact in zip(self.solids, contacts):
+            if self.obstacle_contact is not None:
+                contact = with_obstacle(contact, self.obstacle_contact)
+            solid.advance(gravity, grab, self.dt, self.iterations, contact)

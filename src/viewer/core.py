@@ -105,7 +105,8 @@ class Controller:
             return
         dt = self.simulation.dt
         # Drop excessive catch-up work after e.g. dragging the OS window.
-        self.elapsed = min(self.elapsed + seconds, 8 * dt)
+        limit = getattr(self.simulation, "max_steps_per_frame", 8)
+        self.elapsed = min(self.elapsed + seconds, limit * dt)
         # Two fractional frames can sum to one step minus a rounding error.
         steps = int(self.elapsed / dt + 1e-10)
         for _ in range(steps):

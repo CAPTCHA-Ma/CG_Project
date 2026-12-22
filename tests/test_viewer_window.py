@@ -41,6 +41,7 @@ class WindowTests(unittest.TestCase):
 
     def test_native_input(self):
         import polyscope.imgui as ui
+        from src.viewer.physics import VBDSimulation
         from src.viewer.polyscope_backend import PolyscopeBackend
 
         class Probe(PolyscopeBackend):
@@ -75,7 +76,7 @@ class WindowTests(unittest.TestCase):
                 if n == 31:
                     io.AddMouseButtonEvent(0, False)
 
-        c = Controller(Demo())
+        c = Controller(VBDSimulation())
         x = c.bodies[1].center[0]
         backend = Probe()
         backend.run(c, 36)

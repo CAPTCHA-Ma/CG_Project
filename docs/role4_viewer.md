@@ -14,6 +14,33 @@ py -3.12 -m venv .venv
 
 已有虚拟环境并装好依赖时，只需要执行最后一行。运行环境需有支持 OpenGL 3.3 的桌面。界面优先使用系统中文字体，Windows 上默认使用微软雅黑。如果没有可用字体，启动前用环境变量 `VIEWER_FONT` 指定支持中文的 .ttf 或 .ttc 文件路径。
 
+默认运行 CPU 版 VBD。场景有三个软球，每个球用 43 个物理顶点和 80 个四面体求解，窗口只绘制 42 个表面顶点和 80 个三角形。按 Space 后，橙球会落在蓝球侧面并把它推开。右下角显示求解后端、已完成的物理步数和窗口刷新率。
+
+### 运行选项
+
+以下命令分别用于提高迭代次数、运行 CUDA 版和启动旧的形状匹配示例。
+
+```powershell
+.\.venv\Scripts\python.exe -m src.viewer --iterations 5
+.\.venv\Scripts\python.exe -m pip install -r requirements-cuda.txt
+.\.venv\Scripts\python.exe -m src.viewer --backend cuda
+.\.venv\Scripts\python.exe -m src.viewer --demo
+```
+
+默认每步做两轮 VBD 迭代。CUDA 首次启动需要编译内核。当前碰撞回调在 CPU 上执行，CUDA 会在颜色批次间传输数据，小场景建议先使用 CPU。窗口每次刷新最多推进一个 VBD 步，计算跟不上时播放速度会降低。
+
+### 从角色 1 的网格启动
+
+在项目根目录生成示例网格并作为单个动态软体载入。若模型最低点低于地面，载入时会整体上移，底部留出模型高度的 10%。
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe scripts/preprocess.py --input assets/raw/_demo_icosphere.obj --output assets/processed/ball.npz --backend tetgen --sdf-resolution 0
+.\.venv\Scripts\python.exe -m src.viewer --mesh assets/processed/ball.npz
+```
+
+可用 `--obstacle assets/processed/teapot.npz` 加载固定障碍物，也可与 `--mesh` 同时使用。需要先准备带表面网格和 `sdf_origin`、`sdf_cell`、`sdf_data` 的预处理文件。障碍物使用原始世界坐标，需事先对齐比例和位置。仓库未附茶壶数据。若要让球落入开口茶壶，距离场需正确区分壶壁实体和内部空腔。
+
 ## 操作
 
 | 操作 | 效果 |
@@ -24,7 +51,7 @@ py -3.12 -m venv .venv
 | 双击物体或列表项、按 F | 聚焦物体。无选中项时按 F 查看所有可见物体 |
 | 左键拖动、右键拖动、滚轮 | 旋转视角、平移、缩放 |
 | Space | 切换播放和暂停 |
-| → | 暂停时推进一个固定时间步，演示场景为 1/120 秒 |
+| → | 暂停时推进一步，VBD 为 1/60 秒，旧示例为 1/120 秒 |
 | R | 重置位置、速度和步数，暂停并重新取景，保留材质、可见性与显示开关 |
 | M | 切换施力模式。左键按住软球拖动，松开释放。暂停时可保持拖拽并按 → 检查受力 |
 | 材质按钮 | 分别选择所选物体的弹性硬度和表面外观 |
@@ -36,26 +63,25 @@ py -3.12 -m venv .venv
 
 ## 与其他模块对接
 
-默认启动的 `Demo` 使用三个程序生成的球、表面粒子形状匹配、简化球间接触和地面约束，用于检查界面及交互。它不依赖其他分支，没有加载茶壶 SDF，也没有调用 VBD，不能据此评价真实求解器的物理精度或性能。
+`src/viewer/physics.py` 中的 `VBDSimulation` 使用角色 1 的静息矩阵、体积、图着色和表面索引，通过 `VBD_Solver.from_mesh_data` 为各软体建立独立求解器。仅 `--demo` 使用旧的形状匹配算法。
 
 `src/viewer/core.py` 定义了两个独立协议。实现新的 `Simulation` 可以替换演示物理，实现新的 `Backend` 可以替换窗口和渲染。核心层只依赖 NumPy 和标准库。
 
 ```python
 from src.viewer.core import Controller
-from src.viewer.demo import Demo
+from src.viewer.physics import VBDSimulation
 from src.viewer.polyscope_backend import PolyscopeBackend
 
-controller = Controller(Demo())
+controller = Controller(VBDSimulation())
 PolyscopeBackend().run(controller)
 ```
 
-### 接入求解器
+### 物理与显示
 
-1. 在独立适配器中提供 `bodies`、固定步长 `dt`、`step(gravity, grab)` 和 `reset()`。控制器负责时间累加和单步，适配器每次调用只求解一步。
-2. 每个 `Body` 提供世界坐标下的 `positions`、`velocities`，形状均为 (N, 3)，以及零基表面三角形索引 `faces`，形状为 (F, 3)。质量以 kg 为单位。可提供 `vertex_masses` 用于质量加权质心和速度，省略时各顶点等权。可用 `tet_count` 显示四面体数量。静态物体设置 `dynamic=False`。
-3. 固定拓扑场景中保持物体身份、列表顺序、顶点编号和面索引不变。求解结束后更新对应物体的位置和速度，重置时恢复状态。若压缩表面顶点索引，适配器应保存表面到求解器顶点的映射。
-4. `Grab` 给出物体、最近表面顶点编号和世界空间目标位置。适配器将位移及速度换算为弹簧阻尼力，按映射写入角色 2 的 `external_forces`，将 `gravity` 传入求解器。松开后 `grab` 为 `None`，每步都应清除旧的鼠标外力。
-5. `stiffness` 的 soft、standard、firm 由适配器映射到该物体的物理参数。若同一求解器共享一组本构参数，需在适配器内区分不同物体。视觉参数 `finish` 仅由渲染后端处理。
+- `Solid.x` 和 `Solid.v` 保存完整物理状态。质心和速度使用所有顶点的集总质量加权。显示时用 `surface_indices` 提取表面，并配对局部索引 `surface_F`。
+- 鼠标拖拽通过表面索引定位物理顶点，将有上限的弹簧阻尼力分配给附近顶点，松开后下一步清除外力。
+- 柔软、标准、坚硬对应 Stable Neo-Hookean 的 `(μ, λ)` 分别为 `(35, 140)`、`(120, 480)`、`(480, 1920)` Pa。默认密度为 1 kg/m³。这些值用于演示。外观开关只影响绘制。
+- 每步用同一组预测位置构造内缩的表面代理球，交给角色 3 的空间哈希筛选异物体接触对。每个求解器迭代时固定其他球的预测位置。地面和静态 SDF 使用惩罚力及正则化库仑摩擦。球间采用法向排斥，快速运动或大形变时可能穿透。
 
 ### 替换渲染框架
 

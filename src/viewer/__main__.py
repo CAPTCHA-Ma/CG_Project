@@ -1,3 +1,5 @@
+import argparse
+
 from .core import Backend, Controller, Simulation
 from .demo import Demo
 
@@ -6,7 +8,30 @@ def launch(simulation: Simulation, backend: Backend):
     backend.run(Controller(simulation))
 
 
-if __name__ == "__main__":
+def main():
+    parser = argparse.ArgumentParser(description="Interactive VBD soft-body viewer")
+    parser.add_argument("--demo", action="store_true", help="run the old shape-matching demo")
+    parser.add_argument("--backend", choices=("cpu", "cuda"), default="cpu")
+    parser.add_argument("--mesh", help="role 1 mesh_data.npz (lifted if it intersects the floor)")
+    parser.add_argument("--obstacle", help="static role 1 mesh archive with embedded SDF")
+    parser.add_argument("--iterations", type=int, default=2, help="VBD sweeps per step")
+    args = parser.parse_args()
+    if args.iterations < 1:
+        parser.error("--iterations must be positive")
+    if args.demo and (args.mesh or args.obstacle or args.backend != "cpu"):
+        parser.error("--demo cannot load meshes or use CUDA")
+
     from .polyscope_backend import PolyscopeBackend
 
-    launch(Demo(), PolyscopeBackend())
+    if args.demo:
+        simulation = Demo()
+    else:
+        from .physics import VBDSimulation
+
+        simulation = VBDSimulation(args.mesh, backend=args.backend, iterations=args.iterations,
+                                   obstacle=args.obstacle)
+    launch(simulation, PolyscopeBackend())
+
+
+if __name__ == "__main__":
+    main()
