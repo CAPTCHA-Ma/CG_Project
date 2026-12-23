@@ -45,7 +45,7 @@ def add_sdf_collision(x, batch, solver, query_sdf, k=2000.0):
             solver.add_force_hessian(i, force, hessian)
 
 
-def add_sphere_sphere_for_vertex(i, neighbors, x, radii, solver, k=1000.0):
+def add_sphere_sphere_for_vertex(i, neighbors, x, radii, solver, k=1000.0, *, weights=None):
     i = int(i)
     radii = np.asarray(radii, dtype=float)
     for raw_j in neighbors:
@@ -61,8 +61,9 @@ def add_sphere_sphere_for_vertex(i, neighbors, x, radii, solver, k=1000.0):
         if pen <= 0.0:
             continue
         n = dx / dist
-        force_i = k * pen * n
-        hessian = k * np.outer(n, n)
+        pair_k = k if weights is None else k * np.sqrt(weights[i] * weights[j])
+        force_i = pair_k * pen * n
+        hessian = pair_k * np.outer(n, n)
         solver.add_force_hessian(i, force_i, hessian)
 
 

@@ -7,9 +7,10 @@ import numpy as np
 import pytest
 
 from src.collision import collision as collision_module
+from src.collision.proxies import make_surface_proxies
 
 from src.viewer.core import Controller
-from src.viewer.physics import StepMetrics, VBDSimulation, sphere_mesh
+from src.viewer.physics import Solid, StepMetrics, VBDSimulation, sphere_contacts, sphere_mesh
 
 
 def require_cuda():
@@ -23,6 +24,48 @@ def require_cuda():
     if not available:
         pytest.skip("NVIDIA CUDA device is required")
     return cp
+
+
+def test_proxy_sampling_ignores_duplicate_and_degenerate_faces():
+    vertices = np.array([[0., 0., 0.], [1., 0., 0.], [0., 1., 0.], [2., 0., 0.]])
+    proxies = make_surface_proxies(vertices, np.array([[0, 1, 2], [2, 1, 0], [0, 1, 3]]))
+    np.testing.assert_allclose(proxies.radius, 0.65 * np.array([1, (1 + np.sqrt(2)) / 2,
+                                                                (1 + np.sqrt(2)) / 2, 0]))
+    assert proxies.weight[3] == 0
+    np.testing.assert_allclose(proxies.offsets(vertices)[:3, 2], -proxies.inset[:3])
+    assert np.isfinite(proxies.offsets(np.zeros_like(vertices))).all()
+
+
+@pytest.mark.parametrize("subdivisions", [1, 2, 3])
+@pytest.mark.parametrize("radii", [(0.8, 0.8), (0.88, 0.62)])
+def test_adaptive_proxy_head_on_glancing_and_separated(subdivisions, radii):
+    class SumForce:
+        def __init__(self):
+            self.force = np.zeros(3)
+
+        def add_force_hessian(self, vertex, force, hessian):
+            self.force += force
+
+    solids = [Solid(sphere_mesh((0, 3, 0), r, subdivisions), str(i),
+                    (1, 1, 1), "standard", "cpu") for i, r in enumerate(radii)]
+    a, b = solids
+    assert sphere_contacts([a], 0, np.zeros(3)) == [None]
+    for direction, gap in (([1, 0, 0], -0.09), ([0.8, 0, 0.6], -0.09), ([1, 0, 0], 0.20)):
+        b.x[:] = b.rest + (sum(radii) + gap) * np.asarray(direction)
+        b.sync()
+        metrics = StepMetrics()
+        contacts = sphere_contacts(solids, 0, np.zeros(3), metrics)
+        if gap > 0:
+            assert contacts == [None, None]
+            assert metrics.candidate_pairs == 0
+            continue
+        forces = [SumForce(), SumForce()]
+        for solid, callback, result in zip(solids, contacts, forces):
+            assert callback is not None
+            callback(solid.x, solid.surface, result, solid.x, 1 / 60)
+        assert forces[1].force @ direction > 0
+        assert 0 < metrics.active_pairs <= metrics.candidate_pairs
+        np.testing.assert_allclose(forces[0].force, -forces[1].force, atol=1e-10)
 
 
 def test_cuda_single_sphere_ground_only():

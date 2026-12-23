@@ -12,6 +12,18 @@
 
 `--faces` 可选择每球 80、320、1280 面中的任意组合。`--steps` 控制无窗口采样长度。`--frames` 控制窗口采样长度。CPU 无窗口模式无需安装 Polyscope 或 CuPy。请求 CUDA 而设备不可用时，JSON 的 `skipped` 会记录原因。
 
+## 比较球间碰撞代理
+
+默认使用自适应代理。每个代理的半径取静息表面平均邻边长的 0.65 倍，沿变形后的表面法线内缩 0.53 倍。两者差值提供约 0.12 倍局部边长的接触余量。顶点代表面积取相邻三角形面积的三分之一之和。面积相对 42 顶点球的平均面积归一化后取 0.75 次幂，两端权重的几何平均用于缩放接触刚度。该指数由双球试验选定，用于缓和高密度网格法向支撑力的下降。
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.benchmark_viewer --proxy-model legacy --output outputs/g04_legacy.json
+.\.venv\Scripts\python.exe -m scripts.benchmark_viewer --proxy-model adaptive --output outputs/g04_adaptive.json
+.\.venv\Scripts\python.exe -m scripts.benchmark_proxies --output outputs/g04_curves.json
+```
+
+预览器也可用 `--proxy-model legacy` 切换。双球报告覆盖等半径与异半径，包含静态压缩的间隙和合力曲线，以及自由正碰与擦碰的逐步采样。表面沿两球中心连线投影所得的重叠量用作穿透指标。它是几何近似，力则是在每步结束的位置快照重新计算的法向合力。回归测试在 0.09 m 名义重叠时检查正向和斜向接触，在 0.20 m 名义间隙时检查分离。实际误差随网格、朝向、速度和变形而变化。
+
 ## 如何读结果
 
 | 字段 | 测量范围 |

@@ -12,6 +12,7 @@ def main():
     parser = argparse.ArgumentParser(description="Interactive VBD soft-body viewer")
     parser.add_argument("--demo", action="store_true", help="run the old shape-matching demo")
     parser.add_argument("--backend", choices=("cpu", "cuda"), default="cpu")
+    parser.add_argument("--proxy-model", choices=("adaptive", "legacy"), default="adaptive")
     parser.add_argument("--mesh", help="role 1 mesh_data.npz (lifted if it intersects the floor)")
     parser.add_argument("--obstacle", help="static role 1 mesh archive with embedded SDF")
     parser.add_argument("--iterations", type=int, default=2, help="VBD sweeps per step")
@@ -29,7 +30,7 @@ def main():
         from .physics import VBDSimulation
 
         simulation = VBDSimulation(args.mesh, backend=args.backend, iterations=args.iterations,
-                                   obstacle=args.obstacle)
+                                   obstacle=args.obstacle, proxy_model=args.proxy_model)
     launch(simulation, PolyscopeBackend())
 
 

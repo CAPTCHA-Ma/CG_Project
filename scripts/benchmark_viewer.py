@@ -160,7 +160,8 @@ def cuda_unavailable():
 
 def run_case(args, backend, scenario, faces):
     scene = BenchmarkedScene(backend=backend, iterations=args.iterations,
-                             subdivisions=LEVELS[faces], single_sphere=scenario == "single")
+                             subdivisions=LEVELS[faces], single_sphere=scenario == "single",
+                             proxy_model=args.proxy_model)
     scene.record = True
     for _ in range(args.warmup_steps):
         scene.step(GRAVITY, None)
@@ -175,6 +176,7 @@ def run_case(args, backend, scenario, faces):
         for _ in range(args.steps):
             scene.step(GRAVITY, None)
     result = {"backend": backend, "scene": scenario, "faces_per_ball": faces,
+              "proxy_model": args.proxy_model,
               "tetrahedra": sum(body.tet_count for body in scene.bodies),
               "dt_seconds": scene.dt, "iterations": scene.iterations,
               "physics_steps": len(scene.samples), "physics": physics_summary(scene.samples)}
@@ -195,6 +197,7 @@ def main():
     parser.add_argument("--backend", choices=("cpu", "cuda", "both"), default="cpu")
     parser.add_argument("--scene", choices=("single", "three", "both"), default="three")
     parser.add_argument("--faces", type=int, choices=LEVELS, nargs="+", default=list(LEVELS))
+    parser.add_argument("--proxy-model", choices=("adaptive", "legacy"), default="adaptive")
     parser.add_argument("--iterations", type=positive, default=2)
     parser.add_argument("--warmup-steps", type=positive, default=3)
     parser.add_argument("--steps", type=positive, default=90, help="physics steps in headless mode")

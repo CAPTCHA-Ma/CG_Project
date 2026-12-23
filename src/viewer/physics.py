@@ -16,6 +16,7 @@ from src.collision import (
     make_device_contact,
     make_sdf_query_from_mesh_data,
 )
+from src.collision.proxies import make_surface_proxies
 from src.geometry import compute_rest_state, extract_boundary_surface, greedy_coloring
 from src.geometry.test_meshes import make_icosphere
 from src.solver import StableNeoHookean, VBD_Solver
@@ -96,6 +97,7 @@ class Solid(Body):
         self.radius = np.linalg.norm(points - points.mean(axis=0), axis=1).max()
         super().__init__(name, points, faces, np.zeros_like(points), color,
                          float(self.masses.sum()), stiffness, tet_count=len(mesh["tets"]))
+        self.proxies = make_surface_proxies(points, faces)
         self.reset()
 
     @property
@@ -168,32 +170,42 @@ def ground_contact(x, vertices, accumulator, previous, dt):
             )
 
 
-def sphere_contacts(solids, dt, gravity, metrics=None):
+def sphere_contacts(solids, dt, gravity, metrics=None, *, proxy_model="adaptive"):
     """Freeze the other spheres at a common prediction, independent of solve order."""
-    centers, offsets, bounds = [], [], []
+    centers, offsets, radii_by_body, bounds = [], [], [], []
     for solid in solids:
         points = solid.positions + dt * solid.velocities + dt**2 * np.asarray(gravity)
-        # Inset proxies so the contact surface stays close to the visible mesh.
+        if proxy_model == "legacy":
+            surface_offset = PROXY_INSET * (points.mean(axis=0) - points)
+            radii = np.full(len(points), PROXY_RADIUS * solid.radius)
+        else:
+            surface_offset = solid.proxies.offsets(points)
+            radii = solid.proxies.radius
         offset = np.zeros_like(solid.x)
-        offset[solid.surface] = PROXY_INSET * (points.mean(axis=0) - points)
+        offset[solid.surface] = surface_offset
         offsets.append(offset)
-        centers.append(points + offset[solid.surface])
-        r = PROXY_RADIUS * solid.radius
-        bounds.append((centers[-1].min(axis=0) - r, centers[-1].max(axis=0) + r))
+        centers.append(points + surface_offset)
+        radii_by_body.append(radii)
+        r = radii[:, None]
+        bounds.append(((centers[-1] - r).min(axis=0), (centers[-1] + r).max(axis=0)))
 
     # Only hash proxies inside another body's expanded bounding box.
     candidates = [np.zeros(len(p), dtype=bool) for p in centers]
     for a, b in combinations(range(len(solids)), 2):
         for i, j in ((a, b), (b, a)):
             lo, hi = bounds[j]
-            r = PROXY_RADIUS * solids[i].radius
-            candidates[i] |= np.all((centers[i] >= lo - r) & (centers[i] <= hi + r), axis=1)
+            r = radii_by_body[i][:, None]
+            candidates[i] |= ((r[:, 0] > 0)
+                              & np.all((centers[i] >= lo - r) & (centers[i] <= hi + r), axis=1))
     if sum(mask.any() for mask in candidates) < 2:
         return [None] * len(solids)
 
     proxies = np.vstack([p[mask] for p, mask in zip(centers, candidates)])
     owners = np.repeat(np.arange(len(solids)), [mask.sum() for mask in candidates])
-    radii = np.array([PROXY_RADIUS * s.radius for s in solids])[owners]
+    radii = np.concatenate([r[mask] for r, mask in zip(radii_by_body, candidates)])
+    weights = None
+    if proxy_model == "adaptive":
+        weights = np.concatenate([s.proxies.weight[mask] for s, mask in zip(solids, candidates)])
     neighbors = find_spatial_hash_neighbors(proxies, radii)
     callbacks = []
     start = 0
@@ -207,16 +219,24 @@ def sphere_contacts(solids, dt, gravity, metrics=None):
                 pairs[vertex] = others
         if metrics is not None:
             metrics.candidate_pairs += sum(map(len, pairs.values()))
-        callbacks.append(proxy_contact(solid, proxies, radii, pairs, offsets[index], metrics)
+        callbacks.append(proxy_contact(solid, proxies, radii, pairs, offsets[index],
+                                       radii_by_body[index], weights, metrics)
                          if pairs else None)
         start += len(vertices)
     return callbacks
 
 
-def proxy_contact(solid, proxies, radii, pairs, offset, metrics=None):
+def proxy_contact(solid, proxies, radii, pairs, offset, surface_radii, weights, metrics=None):
     # The first n slots use solver indices. Neighbors reference the read-only tail.
     points = np.vstack((solid.x, proxies))
-    sizes = np.r_[np.full(len(solid.x), PROXY_RADIUS * solid.radius), radii]
+    local_radii = np.zeros(len(solid.x))
+    local_radii[solid.surface] = surface_radii
+    sizes = np.r_[local_radii, radii]
+    pair_weights = None
+    if weights is not None:
+        local_weights = np.zeros(len(solid.x))
+        local_weights[solid.surface] = solid.proxies.weight
+        pair_weights = np.r_[local_weights, weights]
 
     def callback(x, vertices, accumulator, previous, dt):
         pair_accumulator = accumulator
@@ -225,7 +245,8 @@ def proxy_contact(solid, proxies, radii, pairs, offset, metrics=None):
         for i in vertices:
             if i in pairs:
                 points[i] = x[i] + offset[i]
-                add_sphere_sphere_for_vertex(i, pairs[i], points, sizes, pair_accumulator, k=650)
+                add_sphere_sphere_for_vertex(i, pairs[i], points, sizes, pair_accumulator,
+                                             k=650, weights=pair_weights)
 
     return callback
 
@@ -271,7 +292,10 @@ class VBDSimulation:
     max_steps_per_frame = 1
 
     def __init__(self, mesh=None, *, backend="cpu", iterations=2, obstacle=None,
-                 subdivisions=1, single_sphere=False):
+                 subdivisions=1, single_sphere=False, proxy_model="adaptive"):
+        if proxy_model not in ("adaptive", "legacy"):
+            raise ValueError("proxy_model must be 'adaptive' or 'legacy'")
+        self.proxy_model = proxy_model
         self.iterations = iterations
         self.label = f"VBD / {backend.upper()}"
         self.device_ground = None
@@ -313,7 +337,8 @@ class VBDSimulation:
         if len(self.solids) > 1:
             if metrics is not None:
                 start = perf_counter_ns()
-            contacts = sphere_contacts(self.solids, self.dt, gravity, metrics)
+            contacts = sphere_contacts(self.solids, self.dt, gravity, metrics,
+                                       proxy_model=self.proxy_model)
             if metrics is not None:
                 metrics.search_ns += perf_counter_ns() - start
         else:
