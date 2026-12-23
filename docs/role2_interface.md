@@ -96,9 +96,13 @@ x, v = solver.step(x, v, 1 / 120, iterations=10)
 ```python
 from src.collision.collision import make_device_contact
 
-contact = make_device_contact(k_floor=100_000.0)
+contact = make_device_contact(
+    plane_y=0.0, k_plane=1800.0, plane_friction_mu=0.32, plane_eps_u=0.15,
+)
 x, v = solver.step(x, v, 1 / 120, device_contact=contact)
 ```
+
+示例使用预览器地面刚度和摩擦参数。纯地面回调直接在 GPU 上计算力与 Hessian。地面摩擦默认关闭，使用独立的 `plane_friction_mu` 与 `plane_eps_u` 参数。
 
 每轮迭代按颜色批次调用 `device_contact(x, vertices, x_previous, dt)`。它返回 `(B, 3)` **广义力**和 `(B, 3, 3)` 能量 Hessian，二者都是 CuPy 数组，行序与 `vertices` 一致。请只读传入的坐标和索引。下面是可独立使用的 GPU 平面碰撞示例。
 
