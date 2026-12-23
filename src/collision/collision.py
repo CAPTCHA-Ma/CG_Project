@@ -312,6 +312,39 @@ def make_contact_batch(
     return callback
 
 
+def _add_device_plane_contact(x, vertices, previous, dt, force, hessian,
+                              plane_y, k_plane, friction_mu, eps):
+    positions = x[vertices]
+    depth = plane_y - positions[:, 1]
+    load = k_plane * cp.maximum(depth, 0)
+    force[:, 1] = load
+    hessian[:, 1, 1] = cp.where(depth > 0, x.dtype.type(k_plane), 0)
+    if friction_mu <= 0 or dt <= 0:
+        return
+
+    # The plane normal is +Y, so only X and Z enter the tangential block.
+    vx = (positions[:, 0] - previous[vertices, 0]) / dt
+    vz = (positions[:, 2] - previous[vertices, 2]) / dt
+    speed = cp.hypot(vx, vz)
+    denom = speed + eps
+    scale = friction_mu * cp.maximum(load, 0)
+    force[:, 0] = -scale * (vx / denom)
+    force[:, 2] = -scale * (vz / denom)
+
+    moving = speed > 1e-12
+    safe_speed = cp.where(moving, speed, 1)
+    nx = vx / safe_speed
+    nz = vz / safe_speed
+    radial = cp.where(moving, speed / denom, 0)
+    # Treat the normal load as fixed, matching the CPU friction Hessian.
+    stiffness = (scale / denom) / dt
+    hessian[:, 0, 0] = stiffness * (1 - radial * nx * nx)
+    hessian[:, 2, 2] = stiffness * (1 - radial * nz * nz)
+    cross = -stiffness * radial * nx * nz
+    hessian[:, 0, 2] = cross
+    hessian[:, 2, 0] = cross
+
+
 def make_device_contact(
     sdf_query=None,
     neighbors=None,
@@ -324,12 +357,22 @@ def make_device_contact(
     sdf_threshold=0.05,
     friction_mu=None,
     spatial_hash_cell=None,
+    *,
+    plane_friction_mu=0.0,
+    plane_eps_u=1e-8,
 ):
+    """Build a CUDA VBD contact callback returning force and energy Hessian.
+
+    A plane at `plane_y` can use regularized Coulomb friction configured by
+    `plane_friction_mu` and `plane_eps_u`. These are independent of the SDF
+    friction parameters. Plane-only callbacks keep batch data on the device.
+    """
     if cp is None:
         raise RuntimeError(
             "CuPy is required for device_contact. Install requirements-cuda.txt."
         )
 
+    plane_eps = max(float(plane_eps_u), 1e-12)
     radii_np = None if radii is None else np.asarray(radii, dtype=float)
     neighbor_lists = None
     if neighbors is not None:
@@ -345,23 +388,16 @@ def make_device_contact(
 
     def callback(x, vertices, previous, dt):
         v_idx = cp.asarray(vertices)
-        vertices_cpu = cp.asnumpy(v_idx).astype(np.int64)
-        count = int(vertices_cpu.size)
+        count = v_idx.size
 
         force = cp.zeros((count, 3), dtype=x.dtype)
         hessian = cp.zeros((count, 3, 3), dtype=x.dtype)
-        eye3 = cp.eye(3, dtype=x.dtype)
-
         if plane_y is not None:
-            y = x[v_idx, 1]
-            mask = y < plane_y
-            idx = cp.where(mask)[0]
-            if int(idx.size) > 0:
-                pen = plane_y - y[idx]
-                force[idx, 1] = force[idx, 1] + k_plane * pen
-                hessian[idx, 1, 1] = hessian[idx, 1, 1] + k_plane
+            _add_device_plane_contact(x, v_idx, previous, dt, force, hessian,
+                                      plane_y, k_plane, plane_friction_mu, plane_eps)
 
         if sdf_query is not None:
+            eye3 = cp.eye(3, dtype=x.dtype)
             x_v_cpu = cp.asnumpy(x[v_idx])
             prev_v_cpu = cp.asnumpy(previous[v_idx])
             for local_idx in range(count):
@@ -416,6 +452,7 @@ def make_device_contact(
                         )
 
         if radii_np is not None:
+            vertices_cpu = cp.asnumpy(v_idx).astype(np.int64)
             if neighbor_lists is None:
                 x_all_cpu = cp.asnumpy(x)
                 neighbor_map = find_spatial_hash_neighbors(

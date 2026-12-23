@@ -329,6 +329,51 @@ def test_make_device_contact_direct_plane():
     assert float(force[0, 1]) > 0.0
     assert float(hessian[0, 1, 1]) > 0.0
 
+@pytest.mark.skipif(not _cuda_available(), reason="CuPy with NVIDIA CUDA device is required")
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+@pytest.mark.parametrize("friction_mu", [0.0, 0.32])
+def test_device_plane_matches_cpu(dtype, friction_mu, monkeypatch):
+    cp = collision_mod.cp
+    plane_y, k_plane, eps, dt = 0.25, 1800.0, 0.15, 1 / 60
+    # Sliding, above plane, stationary, exactly on plane, and normal motion.
+    vertices = np.array([5, 0, 3, 2, 6], dtype=np.int32)
+    x = np.zeros((7, 3), dtype=dtype)
+    x[vertices, 1] = [0.125, 0.5, 0.0, 0.25, 0.1875]
+    previous = x.copy()
+    previous[5, [0, 2]] = [-0.06, 0.04]
+    previous[0, 0] = 0.1
+    previous[2, 2] = -0.1
+    previous[6, 1] = 0.2
+
+    cpu = MockSolver(len(x))
+    add_plane_collision(x, vertices, cpu, plane_y=plane_y, k=k_plane)
+    for i in vertices:
+        add_regularized_coulomb_friction_for_vertex(
+            i, x, previous, dt, (0, 1, 0), cpu, friction_mu,
+            normal_load=k_plane * max(plane_y - float(x[i, 1]), 0), eps_u=eps,
+        )
+
+    def reject_host_copy(*args, **kwargs):
+        pytest.fail("Plane-only callback attempted a host copy")
+
+    callback = make_device_contact(plane_y=plane_y, k_plane=k_plane,
+                                   plane_friction_mu=friction_mu, plane_eps_u=eps)
+    device_x, device_vertices, device_prev = map(cp.asarray, (x, vertices, previous))
+    with monkeypatch.context() as patch:
+        patch.setattr(cp, "asnumpy", reject_host_copy)
+        force, hessian = callback(device_x, device_vertices, device_prev, dt)
+        empty_force, empty_hessian = callback(device_x, device_vertices[:0], device_prev, dt)
+    assert empty_force.shape == (0, 3)
+    assert empty_hessian.shape == (0, 3, 3)
+    for actual, expected in ((force, cpu.force[vertices]), (hessian, cpu.hessian[vertices])):
+        assert actual.dtype == dtype
+        assert actual.device.id == device_x.device.id
+        assert actual.shape == expected.shape
+        values = actual.get()
+        assert np.isfinite(values).all()
+        np.testing.assert_allclose(values, expected, rtol=3e-6, atol=1e-8)
+
+
 def test_xpbd_contact_force_independent_of_iterations():
     rest = np.array(
         [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
