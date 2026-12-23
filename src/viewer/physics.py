@@ -13,6 +13,7 @@ from src.collision import (
     add_sphere_sphere_for_vertex,
     find_spatial_hash_neighbors,
     make_contact_batch,
+    make_device_contact,
     make_sdf_query_from_mesh_data,
 )
 from src.geometry import compute_rest_state, extract_boundary_surface, greedy_coloring
@@ -28,6 +29,8 @@ MATERIALS = {
     "firm": StableNeoHookean(480, 1920),
 }
 GROUND_K = 1800.0
+GROUND_MU = 0.32
+GROUND_EPS = 0.15
 PROXY_RADIUS = 0.32
 PROXY_INSET = 0.25
 
@@ -42,6 +45,7 @@ class StepMetrics:
     candidate_pairs: int = 0
     active_pairs: int = 0
     ground_contacts: int = 0
+    batch_position_readbacks: int = 0
 
 
 @dataclass
@@ -121,13 +125,17 @@ class Solid(Body):
         accel *= min(1.0, 65 / max(np.linalg.norm(accel), 1e-8))
         return weights[:, None] * self.mass * accel
 
-    def advance(self, gravity, grab, dt, iterations, contact, metrics=None):
+    def advance(self, gravity, grab, dt, iterations, host_contact, device_contact, metrics=None):
         self.solver.material = MATERIALS[self.stiffness]
         forces = self.grab_forces(grab) if grab and grab.body is self else None
+        ground_counts = []
+        if metrics is not None and device_contact is not None:
+            device_contact = count_device_ground(device_contact, ground_counts)
         if metrics is not None:
             start = perf_counter_ns()
         x, v = self.solver.step(self.x, self.v, dt, gravity=gravity, iterations=iterations,
-                                external_forces=forces, contact_batch=contact)
+                                external_forces=forces, contact_batch=host_contact,
+                                device_contact=device_contact)
         if metrics is not None:
             # The CUDA solver synchronizes its final finite-state check before returning.
             metrics.solver_ns += perf_counter_ns() - start
@@ -138,6 +146,10 @@ class Solid(Body):
             if metrics is not None:
                 metrics.readback_ns += perf_counter_ns() - start
         self.x, self.v = x, v
+        if ground_counts:
+            import cupy as cp
+
+            metrics.ground_contacts += int(cp.stack(ground_counts).sum().get())
         if metrics is not None:
             start = perf_counter_ns()
         self.sync()
@@ -151,8 +163,8 @@ def ground_contact(x, vertices, accumulator, previous, dt):
         add_plane_collision(x, touching, accumulator, k=GROUND_K)
         for i in touching:
             add_regularized_coulomb_friction_for_vertex(
-                i, x, previous, dt, (0, 1, 0), accumulator, friction_mu=0.32,
-                normal_load=-GROUND_K * x[i, 1], eps_u=0.15,
+                i, x, previous, dt, (0, 1, 0), accumulator, friction_mu=GROUND_MU,
+                normal_load=-GROUND_K * x[i, 1], eps_u=GROUND_EPS,
             )
 
 
@@ -177,7 +189,7 @@ def sphere_contacts(solids, dt, gravity, metrics=None):
             r = PROXY_RADIUS * solids[i].radius
             candidates[i] |= np.all((centers[i] >= lo - r) & (centers[i] <= hi + r), axis=1)
     if sum(mask.any() for mask in candidates) < 2:
-        return [ground_contact] * len(solids)
+        return [None] * len(solids)
 
     proxies = np.vstack([p[mask] for p, mask in zip(centers, candidates)])
     owners = np.repeat(np.arange(len(solids)), [mask.sum() for mask in candidates])
@@ -196,7 +208,7 @@ def sphere_contacts(solids, dt, gravity, metrics=None):
         if metrics is not None:
             metrics.candidate_pairs += sum(map(len, pairs.values()))
         callbacks.append(proxy_contact(solid, proxies, radii, pairs, offsets[index], metrics)
-                         if pairs else ground_contact)
+                         if pairs else None)
         start += len(vertices)
     return callbacks
 
@@ -207,7 +219,6 @@ def proxy_contact(solid, proxies, radii, pairs, offset, metrics=None):
     sizes = np.r_[np.full(len(solid.x), PROXY_RADIUS * solid.radius), radii]
 
     def callback(x, vertices, accumulator, previous, dt):
-        ground_contact(x, vertices, accumulator, previous, dt)
         pair_accumulator = accumulator
         if metrics is not None:
             pair_accumulator = ContactCounter(metrics, accumulator)
@@ -219,20 +230,38 @@ def proxy_contact(solid, proxies, radii, pairs, offset, metrics=None):
     return callback
 
 
-def with_obstacle(contact, obstacle):
+def combine_contacts(first, second):
+    if first is None:
+        return second
+    if second is None:
+        return first
+
     def callback(x, vertices, accumulator, previous, dt):
-        contact(x, vertices, accumulator, previous, dt)
-        obstacle(x, vertices, accumulator, previous, dt)
+        first(x, vertices, accumulator, previous, dt)
+        second(x, vertices, accumulator, previous, dt)
 
     return callback
 
 
-def timed_contact(contact, metrics):
+def timed_contact(contact, metrics, *, cuda):
     def callback(x, vertices, accumulator, previous, dt):
         start = perf_counter_ns()
-        metrics.ground_contacts += np.count_nonzero(x[vertices, 1] < 0)
+        if cuda:
+            # The CUDA solver copies one current position snapshot per host callback.
+            metrics.batch_position_readbacks += 1
+        else:
+            metrics.ground_contacts += np.count_nonzero(x[vertices, 1] < 0)
         contact(x, vertices, accumulator, previous, dt)
         metrics.contact_ns += perf_counter_ns() - start
+
+    return callback
+
+
+def count_device_ground(contact, counts):
+    def callback(x, vertices, previous, dt):
+        force, hessian = contact(x, vertices, previous, dt)
+        counts.append((force[:, 1] > 0).sum())
+        return force, hessian
 
     return callback
 
@@ -245,6 +274,7 @@ class VBDSimulation:
                  subdivisions=1, single_sphere=False):
         self.iterations = iterations
         self.label = f"VBD / {backend.upper()}"
+        self.device_ground = None
         self.solids = []
         if mesh is not None:
             with np.load(mesh, allow_pickle=False) as archive:
@@ -262,6 +292,10 @@ class VBDSimulation:
                 self.solids.append(Solid(sphere_mesh(center, radius, subdivisions), f"Sphere {i + 1:02}",
                                          color, stiffness, backend))
         self.bodies = list(self.solids)
+        if backend == "cuda":
+            self.device_ground = make_device_contact(
+                plane_y=0.0, k_plane=GROUND_K, plane_friction_mu=GROUND_MU, plane_eps_u=GROUND_EPS,
+            )
         self.obstacle_contact = None
         if obstacle is not None:
             with np.load(obstacle, allow_pickle=False) as archive:
@@ -283,10 +317,11 @@ class VBDSimulation:
             if metrics is not None:
                 metrics.search_ns += perf_counter_ns() - start
         else:
-            contacts = [ground_contact]
-        for solid, contact in zip(self.solids, contacts):
-            if self.obstacle_contact is not None:
-                contact = with_obstacle(contact, self.obstacle_contact)
-            if metrics is not None:
-                contact = timed_contact(contact, metrics)
-            solid.advance(gravity, grab, self.dt, self.iterations, contact, metrics)
+            contacts = [None]
+        for solid, proxy in zip(self.solids, contacts):
+            cuda = self.device_ground is not None
+            host = proxy if cuda else combine_contacts(ground_contact, proxy)
+            host = combine_contacts(host, self.obstacle_contact)
+            if metrics is not None and host is not None:
+                host = timed_contact(host, metrics, cuda=cuda)
+            solid.advance(gravity, grab, self.dt, self.iterations, host, self.device_ground, metrics)

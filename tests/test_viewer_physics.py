@@ -4,9 +4,75 @@ from pathlib import Path
 from unittest.mock import patch
 
 import numpy as np
+import pytest
+
+from src.collision import collision as collision_module
 
 from src.viewer.core import Controller
 from src.viewer.physics import StepMetrics, VBDSimulation, sphere_mesh
+
+
+def require_cuda():
+    cp = collision_module.cp
+    if cp is None:
+        pytest.skip("CuPy is required")
+    try:
+        available = cp.cuda.runtime.getDeviceCount() > 0
+    except cp.cuda.runtime.CUDARuntimeError:
+        available = False
+    if not available:
+        pytest.skip("NVIDIA CUDA device is required")
+    return cp
+
+
+def test_cuda_single_sphere_ground_only():
+    cp = require_cuda()
+    cpu = VBDSimulation(single_sphere=True)
+    gpu = VBDSimulation(single_sphere=True, backend="cuda")
+    gravity = [0, -9.81, 0]
+    for scene in (cpu, gpu):
+        scene.solids[0].v[:, 0] = 1.0
+        scene.solids[0].sync()
+    body = gpu.solids[0]
+    vertical_speed = []
+    contact_count = 0
+    with patch.object(body.solver, "step", wraps=body.solver.step) as solve:
+        with patch.object(cp, "asnumpy", side_effect=AssertionError("Unexpected batch readback")):
+            for _ in range(32):
+                metrics = StepMetrics()
+                cpu.step(gravity, None)
+                gpu.step(gravity, None, metrics=metrics)
+                assert metrics.batch_position_readbacks == 0
+                assert solve.call_args.kwargs["contact_batch"] is None
+                assert callable(solve.call_args.kwargs["device_contact"])
+                contact_count += metrics.ground_contacts
+                vertical_speed.append(body.velocity[1])
+                np.testing.assert_allclose(body.x, cpu.solids[0].x, atol=2e-4)
+                np.testing.assert_allclose(body.v, cpu.solids[0].v, atol=4e-3)
+    assert contact_count > 0
+    assert min(vertical_speed) < -1 and max(vertical_speed) > 0.1
+    assert 0 < body.velocity[0] < 0.95
+
+
+def test_cuda_mixed_sphere_and_ground_contacts():
+    require_cuda()
+    cpu = VBDSimulation()
+    gpu = VBDSimulation(backend="cuda")
+    gravity = [0, -9.81, 0]
+    for scene in (cpu, gpu):
+        a, b, _ = scene.solids
+        a.x[:, 1] -= 0.4
+        b.x[:] += [-0.18, -1.1, 0.12]
+        a.sync()
+        b.sync()
+    metrics = StepMetrics()
+    cpu.step(gravity, None)
+    gpu.step(gravity, None, metrics=metrics)
+    assert metrics.batch_position_readbacks > 0
+    assert metrics.active_pairs > 0 and metrics.ground_contacts > 0
+    for actual, expected in zip(gpu.solids, cpu.solids):
+        np.testing.assert_allclose(actual.x, expected.x, atol=2e-5)
+        np.testing.assert_allclose(actual.v, expected.v, atol=1e-3)
 
 
 class PhysicsViewerTests(unittest.TestCase):

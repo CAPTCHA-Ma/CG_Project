@@ -161,8 +161,11 @@ def cuda_unavailable():
 def run_case(args, backend, scenario, faces):
     scene = BenchmarkedScene(backend=backend, iterations=args.iterations,
                              subdivisions=LEVELS[faces], single_sphere=scenario == "single")
+    scene.record = True
     for _ in range(args.warmup_steps):
         scene.step(GRAVITY, None)
+    scene.samples.clear()
+    scene.record = False
     scene.reset()
     if args.window:
         window = measure_window(scene, args.frames)
