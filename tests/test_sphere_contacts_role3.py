@@ -432,8 +432,8 @@ def test_cuda_three_ball_scene_device_contact_only_and_order():
     assert bool(cp.all(cp.isfinite(v)))
 
 @pytest.mark.parametrize("backend", ["cpu", "cuda"])
-def test_coincident_bilateral_force(backend):
-    distance = 0.0
+@pytest.mark.parametrize("distance", [0.0, 0.29], ids=["coincident", "first-contact"])
+def test_sphere_step_snapshot_and_bilateral_force(backend, distance):
     if backend == "cuda" and not _cuda_available():
         pytest.skip("CuPy with NVIDIA CUDA device required")
     xp = np if backend == "cpu" else sc.cp
@@ -444,7 +444,7 @@ def test_coincident_bilateral_force(backend):
     )
     factory = make_sphere_contact_batch if backend == "cpu" else make_sphere_device_contact
     cb = factory(data, friction_mu=0.3)
-    old = np.array([[0., 0., 0.], [0.0, 0.0, 0.]])
+    old = np.array([[0., 0., 0.], [0.31, 0.01, 0.]])
     predicted = np.array([[0., 0., 0.], [distance, 0., 0.]])
     previous = xp.asarray(old)
     x = xp.array(predicted)
@@ -467,3 +467,18 @@ def test_coincident_bilateral_force(backend):
     np.testing.assert_allclose(f.sum(axis=0), 0., atol=1e-10)
     np.testing.assert_allclose(f, f_ref)
     np.testing.assert_allclose(h, h_ref)
+
+    # The first color moved. Its own contact clears, but its neighbor still
+    # sees the predicted position and tangential velocity for this step.
+    x[0, 1] = 1.
+    np.testing.assert_allclose(evaluate([0])[0], 0.)
+    f_other, h_other = evaluate([1])
+    np.testing.assert_allclose(f_other, f_ref[1:])
+    np.testing.assert_allclose(h_other, h_ref[1:])
+
+    # Reusing both buffers in a new step must refresh the candidate set.
+    cb.prepare_step(x, previous)
+    x[0, 1] = 0.
+    np.testing.assert_allclose(evaluate([0, 1])[0], 0.)
+    cb.prepare_step(x, previous)
+    np.testing.assert_allclose(evaluate([0, 1])[0], f_ref)

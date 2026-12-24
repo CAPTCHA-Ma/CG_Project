@@ -244,6 +244,7 @@ def _pair_response(
     k_normal: float,
     friction_mu: float,
     eps_u: float,
+    predicted,
 ):
     """Return (force_on_self_side, hessian_block) or None if not penetrating."""
     vi = data.vertex_indices
@@ -253,7 +254,7 @@ def _pair_response(
         return None
 
     pi = x[vp]
-    pj = x[vq]
+    pj = predicted[vq]
     dx = pi - pj
     dist = float(np.linalg.norm(dx))
 
@@ -277,7 +278,7 @@ def _pair_response(
     H_t = np.zeros((3, 3), dtype=np.float64)
 
     if friction_mu > 0.0 and dt > 0.0:
-        v_rel = ((x[vp] - x_prev[vp]) - (x[vq] - x_prev[vq])) / float(dt)
+        v_rel = ((pi - x_prev[vp]) - (pj - x_prev[vq])) / float(dt)
         v_t = v_rel - float(np.dot(v_rel, n)) * n
         speed = float(np.linalg.norm(v_t))
         eps = max(float(eps_u), 1e-12)
@@ -340,7 +341,7 @@ def compute_sphere_contact_reference(
     for raw_p, raw_q in pairs:
         p, q = int(raw_p), int(raw_q)
         res = _pair_response(
-            x, x_prev, dt, data, p, q, k_normal, friction_mu, eps_u
+            x, x_prev, dt, data, p, q, k_normal, friction_mu, eps_u, x
         )
         if res is None:
             continue
@@ -366,39 +367,28 @@ def make_sphere_contact_batch(
     spatial_hash_cell: Optional[float] = None,
 ):
     """Build CPU callback for VBD_Solver(..., backend='cpu').step(contact_batch=...)."""
-    state = {
-        "fixed_pairs": None
-        if pairs is None
-        else np.asarray(pairs, dtype=np.int64).reshape(-1, 2),
-        "pairs": None,
-        "prev_ref": None,
-        "csr": None,
-        "n_vertices": None,
-    }
-    state["pairs"] = state["fixed_pairs"]
+    state = {"prev_ref": None, "csr": None, "n_vertices": None}
+
+    def prepare_step(x, previous):
+        # Solver updates x in place between colors. Only the own side follows x.
+        predicted = np.array(x, dtype=np.float64, copy=True)
+        n_vertices = len(predicted)
+        if pairs is None or state["csr"] is None or state["n_vertices"] != n_vertices:
+            candidates = pairs
+            if candidates is None:
+                candidates = generate_candidate_pairs_cpu(
+                    predicted, data, margin=spatial_hash_margin,
+                    brute_force=brute_force, spatial_hash_cell=spatial_hash_cell,
+                )
+            state["csr"] = build_vertex_contact_csr(candidates, data, n_vertices)
+            state["n_vertices"] = n_vertices
+        state["predicted"] = predicted
+        state["prev_ref"] = previous
 
     def callback(x, vertices, accumulator, previous, dt):
         x_arr = np.asarray(x, dtype=np.float64)
-        n_vertices = int(len(x_arr))
-
-        if state["fixed_pairs"] is None:
-            if state["prev_ref"] is not previous:
-                state["pairs"] = generate_candidate_pairs_cpu(
-                    np.asarray(previous, dtype=np.float64),
-                    data,
-                    margin=spatial_hash_margin,
-                    brute_force=brute_force,
-                    spatial_hash_cell=spatial_hash_cell,
-                )
-                state["prev_ref"] = previous
-                state["csr"] = None
-                state["n_vertices"] = None
-
-        if state["csr"] is None or state["n_vertices"] != n_vertices:
-            state["csr"] = build_vertex_contact_csr(
-                state["pairs"], data, n_vertices
-            )
-            state["n_vertices"] = n_vertices
+        if state["prev_ref"] is not previous:
+            prepare_step(x_arr, previous)
 
         indptr, self_proxy, other_proxy = state["csr"]
         x_prev = np.asarray(previous, dtype=np.float64)
@@ -422,6 +412,7 @@ def make_sphere_contact_batch(
                     k_normal,
                     friction_mu,
                     eps_u,
+                    state["predicted"],
                 )
                 if res is None:
                     continue
@@ -430,6 +421,7 @@ def make_sphere_contact_batch(
                 H_total += H_block
             accumulator.add_force_hessian(v, f_total, H_total)
 
+    callback.prepare_step = prepare_step
     return callback
 
 
@@ -477,8 +469,6 @@ def make_sphere_device_contact(
     )
 
     state = {
-        "fixed_pairs": fixed_pairs,
-        "pairs": fixed_pairs,
         "prev_ref": None,
         "n_vertices": None,
         "csr_g": None,
@@ -511,31 +501,27 @@ def make_sphere_device_contact(
         }
         state["n_vertices"] = n_vertices
 
+    def prepare_step(x, previous):
+        n_vertices = len(x)
+        if fixed_pairs is None:
+            candidates = generate_candidate_pairs_cpu(
+                cp.asnumpy(x), data, margin=spatial_hash_margin,
+                brute_force=brute_force, spatial_hash_cell=spatial_hash_cell,
+            )
+            rebuild_csr(candidates, n_vertices)
+        elif state["csr_g"] is None or state["n_vertices"] != n_vertices:
+            rebuild_csr(fixed_pairs, n_vertices)
+        # Gather only proxy positions. Previous positions stay fixed throughout the step.
+        state["predicted"] = x[state["vertex_indices_g"]]
+        state["prev_ref"] = previous
+
     def callback(x, vertices, previous, dt):
+        # Direct callers can also start a step by supplying a new previous array.
+        if state["prev_ref"] is not previous:
+            prepare_step(x, previous)
         dtype = x.dtype
         r_eff_g, weights_g = get_dtype_arrays(dtype)
-        n_vertices = int(x.shape[0])
         n_batch = int(vertices.shape[0])
-
-        # Candidate generation happens at most once per physical step.
-        if fixed_pairs is None:
-            if state["prev_ref"] is not previous:
-                prev_np = cp.asnumpy(previous)
-                pairs_arr = generate_candidate_pairs_cpu(
-                    prev_np,
-                    data,
-                    margin=spatial_hash_margin,
-                    brute_force=brute_force,
-                    spatial_hash_cell=spatial_hash_cell,
-                )
-                state["pairs"] = pairs_arr
-                state["prev_ref"] = previous
-                rebuild_csr(pairs_arr, n_vertices)
-            elif state["csr_g"] is None or state["n_vertices"] != n_vertices:
-                rebuild_csr(state["pairs"], n_vertices)
-        else:
-            if state["csr_g"] is None or state["n_vertices"] != n_vertices:
-                rebuild_csr(fixed_pairs, n_vertices)
 
         csr = state["csr_g"]
         max_deg = int(csr["max_deg"])
@@ -563,7 +549,7 @@ def make_sphere_device_contact(
         vq = vertex_indices_g[other_p]
 
         vp_x = x[verts][:, None, :]
-        vq_x = x[vq]
+        vq_x = state["predicted"][other_p]
         vp_prev = previous[verts][:, None, :]
         vq_prev = previous[vq]
 
@@ -630,4 +616,5 @@ def make_sphere_device_contact(
         hessian = cp.sum(H_items, axis=1)
         return force, hessian
 
+    callback.prepare_step = prepare_step
     return callback

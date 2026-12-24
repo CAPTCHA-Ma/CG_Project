@@ -398,18 +398,17 @@ def make_combined_device_contact(
     if sphere_data is not None:
         from .sphere_contacts import make_sphere_device_contact
 
-        callbacks.append(
-            make_sphere_device_contact(
-                sphere_data,
-                pairs=pairs,
-                k_normal=k_sphere,
-                friction_mu=sphere_friction_mu,
-                eps_u=sphere_eps_u,
-                spatial_hash_margin=spatial_hash_margin,
-                brute_force=brute_force,
-                spatial_hash_cell=spatial_hash_cell,
-            )
+        sphere_callback = make_sphere_device_contact(
+            sphere_data,
+            pairs=pairs,
+            k_normal=k_sphere,
+            friction_mu=sphere_friction_mu,
+            eps_u=sphere_eps_u,
+            spatial_hash_margin=spatial_hash_margin,
+            brute_force=brute_force,
+            spatial_hash_cell=spatial_hash_cell,
         )
+        callbacks.append(sphere_callback)
 
     if not callbacks:
         raise ValueError("At least one contact source must be configured")
@@ -426,4 +425,6 @@ def make_combined_device_contact(
                 total_H = total_H + H
         return total_f, total_H
 
+    if sphere_data is not None:
+        combined.prepare_step = sphere_callback.prepare_step
     return combined
