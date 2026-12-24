@@ -20,6 +20,14 @@ from .sphere_contacts import (
     make_sphere_contact_batch,
     make_sphere_device_contact,
 )
+from .sdf_gpu import (
+    extract_sdf_arrays,
+    trilinear_sdf_batch,
+    sdf_contact_terms_xp,
+    compute_sdf_contact_reference_np,
+    make_sdf_device_contact,
+    make_combined_device_contact,
+)
 
 __all__ = [
     "add_plane_collision",
@@ -40,4 +48,10 @@ __all__ = [
     "compute_sphere_contact_reference",
     "make_sphere_contact_batch",
     "make_sphere_device_contact",
+    "extract_sdf_arrays",
+    "trilinear_sdf_batch",
+    "sdf_contact_terms_xp",
+    "compute_sdf_contact_reference_np",
+    "make_sdf_device_contact",
+    "make_combined_device_contact",
 ]
