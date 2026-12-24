@@ -437,6 +437,7 @@ def _cupy_available() -> bool:
 def make_sphere_device_contact(
     data: SphereProxyData,
     *,
+    active_counts=None,
     pairs=None,
     k_normal: float = 1000.0,
     friction_mu: float = 0.0,
@@ -559,6 +560,9 @@ def make_sphere_device_contact(
         r_sum = r_eff_g[self_p] + r_eff_g[other_p]
         pen = r_sum - dist
         pair_mask = entry_mask & (pen > 0.0)
+        if active_counts is not None:
+            # Benchmark counters stay on device until the step finishes.
+            active_counts.append(cp.count_nonzero(pair_mask))
 
         safe_dist = cp.where(dist > 1e-12, dist, cp.ones_like(dist))
         n = dx / safe_dist[..., None]

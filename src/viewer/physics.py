@@ -127,12 +127,15 @@ class Solid(Body):
         accel *= min(1.0, 65 / max(np.linalg.norm(accel), 1e-8))
         return weights[:, None] * self.mass * accel
 
-    def advance(self, gravity, grab, dt, iterations, host_contact, device_contact, metrics=None):
+    def advance(self, gravity, grab, dt, iterations, host_contact, device_contact, metrics=None,
+                *, ground_counts=None):
         self.solver.material = MATERIALS[self.stiffness]
         forces = self.grab_forces(grab) if grab and grab.body is self else None
-        ground_counts = []
-        if metrics is not None and device_contact is not None:
-            device_contact = count_device_ground(device_contact, ground_counts)
+        # Combined callbacks can count ground forces before adding sphere forces.
+        if ground_counts is None:
+            ground_counts = []
+            if metrics is not None and device_contact is not None:
+                device_contact = count_device_ground(device_contact, ground_counts)
         if metrics is not None:
             start = perf_counter_ns()
         x, v = self.solver.step(self.x, self.v, dt, gravity=gravity, iterations=iterations,
@@ -170,7 +173,7 @@ def ground_contact(x, vertices, accumulator, previous, dt):
             )
 
 
-def sphere_contacts(solids, dt, gravity, metrics=None, *, proxy_model="adaptive"):
+def sphere_contacts(solids, dt, gravity, metrics=None, *, proxy_model="adaptive", factory=None):
     """Freeze the other spheres at a common prediction, independent of solve order."""
     centers, offsets, radii_by_body, bounds = [], [], [], []
     for solid in solids:
@@ -209,6 +212,7 @@ def sphere_contacts(solids, dt, gravity, metrics=None, *, proxy_model="adaptive"
     neighbors = find_spatial_hash_neighbors(proxies, radii)
     callbacks = []
     start = 0
+    build = factory or proxy_contact
     for index, solid in enumerate(solids):
         pairs = {}
         n = len(solid.x)
@@ -219,8 +223,8 @@ def sphere_contacts(solids, dt, gravity, metrics=None, *, proxy_model="adaptive"
                 pairs[vertex] = others
         if metrics is not None:
             metrics.candidate_pairs += sum(map(len, pairs.values()))
-        callbacks.append(proxy_contact(solid, proxies, radii, pairs, offsets[index],
-                                       radii_by_body[index], weights, metrics)
+        callbacks.append(build(solid, proxies, radii, pairs, offsets[index],
+                               radii_by_body[index], weights, metrics)
                          if pairs else None)
         start += len(vertices)
     return callbacks

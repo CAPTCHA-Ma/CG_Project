@@ -209,3 +209,25 @@ class PhysicsViewerTests(unittest.TestCase):
         c.single_step()
         self.assertGreater(c.selected.velocity[1], 0.01)
         np.testing.assert_array_equal(fixed.positions, mesh["surface_V"])
+
+
+def test_g01_device_spheres_match_viewer_on_contact():
+    require_cuda()
+    from scripts.role3_three_ball_gpu_benchmark import DeviceScene, GRAVITY
+
+    host = VBDSimulation(backend="cuda")
+    device = DeviceScene(backend="cuda")
+    before, after = StepMetrics(), StepMetrics()
+    for scene, metrics in ((host, before), (device, after)):
+        # Bring the second sphere into contact without touching the floor.
+        scene.solids[1].x += [-0.4, -0.35, 0.18]
+        scene.solids[1].sync()
+        scene.step(GRAVITY, None, metrics=metrics)
+    assert before.candidate_pairs == after.candidate_pairs > 0
+    assert before.active_pairs == after.active_pairs > 0
+    assert before.ground_contacts == after.ground_contacts == 0
+    assert before.batch_position_readbacks > 0
+    assert after.batch_position_readbacks == 0
+    for a, b in zip(host.solids, device.solids):
+        np.testing.assert_allclose(a.x, b.x, atol=2e-6)
+        np.testing.assert_allclose(a.v, b.v, atol=2e-4)

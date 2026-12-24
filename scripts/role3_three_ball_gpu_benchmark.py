@@ -1,10 +1,11 @@
-"""G01 three-ball CUDA device-contact benchmark with no static obstacles."""
+"""G01 headless comparison of host and device sphere contacts on CUDA VBD."""
 
-from __future__ import annotations
-
-import sys
+import argparse
+from dataclasses import asdict
+import json
 from pathlib import Path
-from time import perf_counter
+import sys
+from time import perf_counter_ns
 
 import numpy as np
 
@@ -12,146 +13,132 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.collision.sphere_contacts import (
-    SphereProxyData,
-    compute_sphere_contact_reference,
-    generate_candidate_pairs_cpu,
-    make_sphere_device_contact,
+from scripts.benchmark_viewer import (
+    GRAVITY, LEVELS, cuda_unavailable, hardware, physics_summary, positive,
 )
-from src.solver import VBD_Solver
+from src.collision.sphere_contacts import SphereProxyData, make_sphere_device_contact
+from src.viewer.physics import StepMetrics, VBDSimulation, sphere_contacts
 
 
-def _cuda_available():
-    try:
+class DeviceScene(VBDSimulation):
+    """Keep the viewer's independent solvers, adaptive proxies and ground response."""
+
+    def device_pairs(self, solid, proxies, radii, pairs, offset, surface_radii, weights, metrics):
         import cupy as cp
-    except ImportError:
-        return False
-    try:
-        return int(cp.cuda.runtime.getDeviceCount()) > 0
-    except Exception:
-        return False
+
+        # Local vertices precede a frozen tail of predicted neighbor centers.
+        n = len(solid.x)
+        left, right = np.array([(i, j) for i, js in pairs.items() for j in js]).T
+        local = np.zeros(n)
+        local[solid.surface] = surface_radii
+        local_weight = np.zeros(n)
+        local_weight[solid.surface] = solid.proxies.weight
+        # Duplicate endpoints per edge to reproduce the viewer's geometric
+        # mean with the device callback's arithmetic weight reduction.
+        pair_weight = np.sqrt(local_weight[left] * weights[right - n])
+        count = len(left)
+        ids = np.arange(count)
+        data = SphereProxyData(
+            vertex_indices=np.r_[left, right],
+            object_ids=np.repeat([0, 1], count),
+            proxy_ids=np.tile(ids, 2),
+            radii=np.r_[local[left], radii[right - n]],
+            insets=np.zeros(2 * count),
+            weights=np.tile(pair_weight, 2),
+        )
+        sphere = make_sphere_device_contact(
+            data, pairs=np.column_stack((ids, ids + count)), k_normal=650.,
+            friction_mu=0., active_counts=self.counts,
+        )
+        points = cp.asarray(np.vstack((solid.x + offset, proxies)))
+        offsets = cp.asarray(offset)
+        # The tail already contains all predicted neighbors. No relative
+        # velocities are needed for the viewer's frictionless sphere pairs.
+        sphere.prepare_step(points, points)
+
+        def combined(x, vertices, previous, dt):
+            force, hessian = self.device_ground(x, vertices, previous, dt)
+            self.ground_counts.append(cp.count_nonzero(force[:, 1] > 0))
+            start, end = cp.cuda.Event(), cp.cuda.Event()
+            start.record()
+            points[vertices] = x[vertices] + offsets[vertices]
+            f, h = sphere(points, vertices, points, dt)
+            result = force + f, hessian + h
+            end.record()
+            self.events.append((start, end))
+            return result
+
+        return combined
+
+    def step(self, gravity, grab, *, metrics=None):
+        import cupy as cp
+
+        if metrics is None:
+            metrics = StepMetrics()
+        self.events, self.counts = [], []
+        start = perf_counter_ns()
+        callbacks = sphere_contacts(self.solids, self.dt, gravity, metrics,
+                                    factory=self.device_pairs)
+        cp.cuda.get_current_stream().synchronize()
+        metrics.search_ns = perf_counter_ns() - start
+        for solid, cb in zip(self.solids, callbacks):
+            self.ground_counts = []
+            solid.advance(gravity, grab, self.dt, self.iterations, None,
+                          cb or self.device_ground, metrics,
+                          ground_counts=self.ground_counts if cb else None)
+        metrics.contact_ns = round(sum(cp.cuda.get_elapsed_time(a, b)
+                                       for a, b in self.events) * 1e6)
+        if self.counts:
+            metrics.active_pairs = int(cp.stack(self.counts).sum().get())
 
 
-def _three_tet_scene():
-    base = np.array(
-        [[0.0, 0.0, 0.0], [0.2, 0.0, 0.0], [0.0, 0.2, 0.0], [0.0, 0.0, 0.2]],
-        dtype=np.float64,
-    )
-    centers = [
-        np.array([0.0, 0.0, 0.0]),
-        np.array([0.15, 0.0, 0.0]),
-        np.array([0.0, 0.15, 0.0]),
-    ]
-    rests = []
-    tets = []
-    vi = []
-    obj = []
-    for k, c in enumerate(centers):
-        offset = 4 * k
-        rests.append(base + c)
-        tets.append(np.array([[0, 1, 2, 3]], dtype=np.int64) + offset)
-        vi.append(offset)
-        obj.append(k)
-    return (
-        np.vstack(rests),
-        np.vstack(tets),
-        SphereProxyData(
-            vertex_indices=np.array(vi, dtype=np.int64),
-            object_ids=np.array(obj, dtype=np.int64),
-            proxy_ids=np.zeros(3, dtype=np.int64),
-            radii=np.array([0.15, 0.15, 0.15], dtype=np.float64),
-            insets=np.zeros(3),
-            weights=np.ones(3),
-        ),
-    )
+def run_case(faces, device, steps, warmup):
+    cls = DeviceScene if device else VBDSimulation
+    scene = cls(backend="cuda", iterations=2, subdivisions=LEVELS[faces])
+    samples = []
+
+    def advance():
+        metrics = StepMetrics()
+        start = perf_counter_ns()
+        scene.step(GRAVITY, None, metrics=metrics)
+        elapsed = perf_counter_ns() - start
+        return dict(asdict(metrics), total_ns=elapsed)
+
+    for _ in range(warmup):
+        advance()
+    scene.reset()
+    for _ in range(steps):
+        samples.append(advance())
+    return dict(backend="cuda", sphere_callback="device" if device else "host",
+                faces_per_ball=faces, dt_seconds=scene.dt, iterations=scene.iterations,
+                physics_steps=steps, physics=physics_summary(samples))
 
 
 def main():
-    if not _cuda_available():
-        print("[G01] CUDA/CuPy unavailable; skipping GPU three-ball benchmark.")
-        return 0
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--faces", type=int, nargs="+", choices=LEVELS, default=list(LEVELS))
+    parser.add_argument("--steps", type=positive, default=90)
+    parser.add_argument("--warmup-steps", type=positive, default=35)
+    parser.add_argument("--output", type=Path, default=Path("outputs/role3_g01.json"))
+    args = parser.parse_args()
+    reason = cuda_unavailable()
+    report = dict(hardware=hardware(), warmup_steps=args.warmup_steps, runs=[], skipped=reason)
+    if reason:
+        print("Skipping CUDA comparison:", reason)
+    else:
+        import cupy as cp
 
-    import cupy as cp
-
-    rest, tets, data = _three_tet_scene()
-    pairs = generate_candidate_pairs_cpu(rest, data)
-    print(f"[G01] three-ball candidate pairs: {len(pairs)}")
-
-    k_normal = 1000.0
-    friction_mu = 0.3
-    dt = 0.01
-
-    # CPU reference response timing on fixed snapshot
-    x_cpu = rest.copy()
-    x_prev_cpu = rest.copy()
-    for _ in range(3):
-        compute_sphere_contact_reference(
-            x_cpu, x_prev_cpu, dt, data,
-            pairs=pairs, k_normal=k_normal, friction_mu=friction_mu,
-        )
-    t0 = perf_counter()
-    repeats = 50
-    for _ in range(repeats):
-        compute_sphere_contact_reference(
-            x_cpu, x_prev_cpu, dt, data,
-            pairs=pairs, k_normal=k_normal, friction_mu=friction_mu,
-        )
-    cpu_ms = (perf_counter() - t0) * 1000.0 / repeats
-
-    # GPU device_contact callback timing on same fixed snapshot
-    cb = make_sphere_device_contact(
-        data, pairs=pairs, k_normal=k_normal, friction_mu=friction_mu
-    )
-    x_gpu = cp.asarray(x_cpu, dtype=cp.float64)
-    prev_gpu = cp.asarray(x_prev_cpu, dtype=cp.float64)
-    vertices_gpu = cp.arange(len(x_cpu), dtype=cp.int32)
-    for _ in range(5):
-        cb(x_gpu, vertices_gpu, prev_gpu, dt)
-        cp.cuda.Stream.null.synchronize()
-    t0 = perf_counter()
-    for _ in range(repeats):
-        cb(x_gpu, vertices_gpu, prev_gpu, dt)
-    cp.cuda.Stream.null.synchronize()
-    gpu_ms = (perf_counter() - t0) * 1000.0 / repeats
-
-    print(f"[G01] CPU reference response: {cpu_ms:.4f} ms/call")
-    print(f"[G01] CUDA device_contact response: {gpu_ms:.4f} ms/call")
-    if gpu_ms > 0.0:
-        print(f"[G01] speedup: {cpu_ms / gpu_ms:.2f}x")
-
-    # Full CUDA solver three-ball scene with device_contact only
-    solver = VBD_Solver(
-        rest,
-        tets,
-        mu=100.0,
-        lambda_=500.0,
-        damping=0.01,
-        backend="cuda",
-        cuda_dtype="float64",
-    )
-    solver_cb = make_sphere_device_contact(
-        data, pairs=None, k_normal=k_normal, friction_mu=friction_mu
-    )
-    x = cp.asarray(rest, dtype=cp.float64)
-    v = cp.zeros_like(x)
-    t0 = perf_counter()
-    steps = 5
-    for _ in range(steps):
-        x, v = solver.step(
-            x,
-            v,
-            dt,
-            iterations=3,
-            gravity=(0.0, 0.0, 0.0),
-            device_contact=solver_cb,
-        )
-    cp.cuda.Stream.null.synchronize()
-    total_ms = (perf_counter() - t0) * 1000.0
-    print(f"[G01] CUDA VBD three-ball steps: {total_ms:.3f} ms total, "
-          f"{total_ms / steps:.3f} ms/step")
-    print(f"[G01] finite={bool(cp.all(cp.isfinite(x)) and cp.all(cp.isfinite(v)))}")
-    return 0
+        report["hardware"]["cupy"] = cp.__version__
+        for faces in args.faces:
+            for device in (False, True):
+                row = run_case(faces, device, args.steps, args.warmup_steps)
+                report["runs"].append(row)
+                totals = row["physics"]["all"]["total_ms"]
+                print(f"{faces:4} {row['sphere_callback']:6} mean {totals['mean']:.3f} ms "
+                      f"P95 {totals['p95']:.3f} ms", flush=True)
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.output.write_text(json.dumps(report, indent=2, allow_nan=False), encoding="utf-8")
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    main()
