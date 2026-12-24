@@ -176,7 +176,8 @@ class Panel:
             if ui.IsItemClicked():
                 c.select(item)
                 if ui.IsMouseDoubleClicked(0):
-                    item.visible = True
+                    if not item.visible:
+                        c.toggle_visibility(item)
                     self.focus(item)
             selected = item is c.selected
             row = ui.GetWindowDrawList()

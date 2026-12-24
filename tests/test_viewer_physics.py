@@ -90,8 +90,8 @@ def test_cuda_single_sphere_ground_only():
                 assert callable(solve.call_args.kwargs["device_contact"])
                 contact_count += metrics.ground_contacts
                 vertical_speed.append(body.velocity[1])
-                np.testing.assert_allclose(body.x, cpu.solids[0].x, atol=2e-4)
-                np.testing.assert_allclose(body.v, cpu.solids[0].v, atol=4e-3)
+                np.testing.assert_allclose(body.x.get(), cpu.solids[0].x, atol=2e-4)
+                np.testing.assert_allclose(body.v.get(), cpu.solids[0].v, atol=4e-3)
     assert contact_count > 0
     assert min(vertical_speed) < -1 and max(vertical_speed) > 0.1
     assert 0 < body.velocity[0] < 0.95
@@ -105,7 +105,7 @@ def test_cuda_mixed_sphere_and_ground_contacts():
     for scene in (cpu, gpu):
         a, b, _ = scene.solids
         a.x[:, 1] -= 0.4
-        b.x[:] += [-0.18, -1.1, 0.12]
+        b.x[:] += b.xp.asarray([-0.18, -1.1, 0.12])
         a.sync()
         b.sync()
     metrics = StepMetrics()
@@ -114,8 +114,8 @@ def test_cuda_mixed_sphere_and_ground_contacts():
     assert metrics.batch_position_readbacks == 0
     assert metrics.active_pairs > 0 and metrics.ground_contacts > 0
     for actual, expected in zip(gpu.solids, cpu.solids):
-        np.testing.assert_allclose(actual.x, expected.x, atol=2e-5)
-        np.testing.assert_allclose(actual.v, expected.v, atol=1e-3)
+        np.testing.assert_allclose(actual.x.get(), expected.x, atol=2e-5)
+        np.testing.assert_allclose(actual.v.get(), expected.v, atol=1e-3)
 
 
 class PhysicsViewerTests(unittest.TestCase):
@@ -220,7 +220,7 @@ def test_g01_device_spheres_match_viewer_on_contact():
     before, after = StepMetrics(), StepMetrics()
     for scene, metrics in ((host, before), (device, after)):
         # Bring the second sphere into contact without touching the floor.
-        scene.solids[1].x += [-0.4, -0.35, 0.18]
+        scene.solids[1].x += scene.solids[1].xp.asarray([-0.4, -0.35, 0.18])
         scene.solids[1].sync()
         scene.step(GRAVITY, None, metrics=metrics)
     assert before.candidate_pairs == after.candidate_pairs > 0
@@ -234,8 +234,8 @@ def test_g01_device_spheres_match_viewer_on_contact():
         host.step(GRAVITY, None)
         device.step(GRAVITY, None)
         for a, b in zip(host.solids, device.solids):
-            np.testing.assert_allclose(a.x, b.x, atol=2e-6)
-            np.testing.assert_allclose(a.v, b.v, atol=2e-4)
+            np.testing.assert_allclose(a.x, b.x.get(), atol=2e-6)
+            np.testing.assert_allclose(a.v, b.v.get(), atol=2e-4)
 
 
 @pytest.mark.parametrize("model", ["adaptive", "legacy"])
@@ -245,7 +245,7 @@ def test_cuda_viewer_friction_and_solve_order(model):
     def run(backend, mu, reverse=False):
         scene = VBDSimulation(backend=backend, proxy_model=model, sphere_friction=mu)
         second = scene.solids[1]
-        second.x += [-0.4, -0.35, 0.18]
+        second.x += second.xp.asarray([-0.4, -0.35, 0.18])
         second.v[:, 2] = 0.7
         second.sync()
         if reverse:
@@ -255,7 +255,7 @@ def test_cuda_viewer_friction_and_solve_order(model):
             scene.step(np.zeros(3), None, metrics=metrics)
         assert metrics.active_pairs > 0
         assert metrics.batch_position_readbacks == 0
-        return np.vstack([s.v for s in scene.bodies])
+        return np.vstack([s.v.get() if backend == "cuda" else s.v for s in scene.bodies])
 
     sliding = run("cuda", 0.3)
     np.testing.assert_allclose(sliding, run("cpu", 0.3), atol=2e-4)
@@ -276,7 +276,7 @@ def test_cuda_viewer_static_sdf_with_spheres(tmp_path):
     fixed = scene.bodies[-1].positions.copy()
     ref = VBDSimulation(backend="cuda", sphere_friction=0.3)
     for sim in (scene, ref):
-        sim.solids[1].x += [-0.4, -0.35, 0.18]
+        sim.solids[1].x += sim.solids[1].xp.asarray([-0.4, -0.35, 0.18])
         sim.solids[1].sync()
     metrics = StepMetrics()
     solver = scene.solids[0].solver
@@ -287,5 +287,64 @@ def test_cuda_viewer_static_sdf_with_spheres(tmp_path):
         assert callable(solve.call_args.kwargs["device_contact"])
     ref.step(np.zeros(3), None)
     assert metrics.active_pairs > 0 and metrics.batch_position_readbacks == 0
-    assert np.linalg.norm(scene.solids[0].v - ref.solids[0].v) > 1e-3
+    assert cp.linalg.norm(scene.solids[0].v - ref.solids[0].v) > 1e-3
     np.testing.assert_array_equal(scene.bodies[-1].positions, fixed)
+
+
+def test_cuda_resident_controls_and_headless(scalar_readbacks_only):
+    cp = require_cuda()
+    scene = VBDSimulation(backend="cuda", sync_display=False)
+    c = Controller(scene)
+    body = c.selected
+    initial = body.positions.copy()
+    c.toggle_interaction()
+    c.begin_grab(body, initial[0])
+    c.grab.target[1] += .5
+    body.stiffness = "firm"
+    with scalar_readbacks_only():
+        c.advance(scene.dt)
+        assert c.frame == 0
+        c.single_step()
+        assert c.frame == 1
+    for field in (body.x, body.v, body.rest, body.masses, body.surface):
+        assert isinstance(field, cp.ndarray)
+    np.testing.assert_array_equal(body.positions, initial)
+    assert body.v[body.host_surface[0], 1].item() > 0
+    c.toggle_visibility(body)
+    assert c.grab is None
+    scene.sync_display = True
+    c.single_step()
+    np.testing.assert_array_equal(body.positions, initial)
+    c.toggle_visibility(body)
+    np.testing.assert_allclose(body.positions, body.x[body.surface].get())
+    np.testing.assert_allclose(body.center, np.average(body.x.get(), axis=0, weights=body.masses.get()))
+    c.reset()
+    np.testing.assert_allclose(body.positions, initial)
+    assert isinstance(body.x, cp.ndarray)
+    assert not body.v.any()
+
+
+def test_cuda_contact_settings_refresh_cached_scene(scalar_readbacks_only):
+    cp = require_cuda()
+    scene = VBDSimulation(backend="cuda", sync_display=False)
+
+    def step_in_contact(sim):
+        sim.reset()
+        sim.solids[1].x += cp.asarray([-.4, -.35, .18])
+        sim.solids[1].v[:, 2] = .7
+        with scalar_readbacks_only():
+            sim.step(np.zeros(3), None)
+        return cp.vstack([s.v for s in sim.solids]).get()
+
+    step_in_contact(scene)
+    cached = scene._device_scene
+    step_in_contact(scene)
+    assert scene._device_scene is cached
+    for name, value in (("sphere_friction", .3), ("sphere_eps", .5), ("proxy_model", "legacy")):
+        setattr(scene, name, value)
+        actual = step_in_contact(scene)
+        assert scene._device_scene is not cached
+        cached = scene._device_scene
+        fresh = VBDSimulation(backend="cuda", sync_display=False, proxy_model=scene.proxy_model,
+                              sphere_friction=scene.sphere_friction, sphere_eps=scene.sphere_eps)
+        np.testing.assert_allclose(actual, step_in_contact(fresh), atol=2e-5)

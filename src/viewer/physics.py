@@ -19,7 +19,7 @@ from src.collision import (
 from src.collision.proxies import make_surface_proxies
 from src.collision.sdf_gpu import make_sdf_device_contact
 from src.collision.sphere_contacts import (
-    SphereProxyData, make_sphere_contact_batch, make_sphere_device_contact,
+    SphereProxyData, make_sphere_contact_batch,
 )
 from src.geometry import compute_rest_state, extract_boundary_surface, greedy_coloring
 from src.geometry.test_meshes import make_icosphere
@@ -51,6 +51,18 @@ class StepMetrics:
     active_pairs: int = 0
     ground_contacts: int = 0
     batch_position_readbacks: int = 0
+    device_reads: int = 0
+    read_bytes: int = 0
+    device_writes: int = 0
+    write_bytes: int = 0
+
+    def read(self, size, count=1):
+        self.device_reads += count
+        self.read_bytes += size * count
+
+    def write(self, size, count=1):
+        self.device_writes += count
+        self.write_bytes += size * count
 
 
 @dataclass
@@ -77,7 +89,7 @@ def sphere_mesh(center, radius, subdivisions=1):
 class Solid(Body):
     """One solver per body keeps material changes independent."""
 
-    def __init__(self, mesh, name, color, stiffness, backend):
+    def __init__(self, mesh, name, color, stiffness, backend, *, resident=True):
         self.rest = np.array(mesh["vertices"], dtype=float)
         # Raw models are often centered at the origin, straddling the floor.
         if self.rest[:, 1].min() < 0:
@@ -94,7 +106,7 @@ class Solid(Body):
         self.solver = VBD_Solver.from_mesh_data(
             mesh, mu=material.mu, lambda_=material.lambda_, damping=0.008, backend=backend,
         )
-        # Lumped masses at the solver's default density of 1 kg/m³.
+        # Lumped masses at the solver's default density of 1 kg/m鲁.
         self.masses = np.zeros(len(self.rest))
         np.add.at(self.masses, mesh["tets"].ravel(), np.repeat(mesh["W"] / 4, 4))
         points = self.rest[self.surface]
@@ -102,39 +114,61 @@ class Solid(Body):
         super().__init__(name, points, faces, np.zeros_like(points), color,
                          float(self.masses.sum()), stiffness, tet_count=len(mesh["tets"]))
         self.proxies = make_surface_proxies(points, faces)
+        self.xp = np
+        self.host_surface = self.surface
+        if backend == "cuda" and resident:
+            import cupy as cp
+
+            self.xp = cp
+            self.rest = cp.asarray(self.rest)
+            self.surface = cp.asarray(self.surface, dtype=cp.int32)
+            self.masses = cp.asarray(self.masses)
         self.reset()
 
     @property
     def center(self):
-        return np.average(self.x, axis=0, weights=self.masses)
+        return self._center if self.xp is not np else np.average(self.x, axis=0, weights=self.masses)
 
     @property
     def velocity(self):
-        return np.average(self.v, axis=0, weights=self.masses)
+        return self._velocity if self.xp is not np else np.average(self.v, axis=0, weights=self.masses)
 
     def reset(self):
         self.x = self.rest.copy()
-        self.v = np.zeros_like(self.x)
+        self.v = self.xp.zeros_like(self.x)
         self.sync()
 
-    def sync(self):
-        self.positions[:] = self.x[self.surface]
-        self.velocities[:] = self.v[self.surface]
+    def sync(self, metrics=None):
+        if self.xp is np:
+            self.positions[:] = self.x[self.surface]
+            self.velocities[:] = self.v[self.surface]
+            return
+        # Pack both surface fields and the mass-weighted means in one transfer.
+        cp = self.xp
+        state = cp.concatenate((self.x, self.v), axis=1)
+        means = (self.masses[:, None] * state).sum(axis=0) / self.mass
+        packet = cp.vstack((state[self.surface], means)).get()
+        self.positions[:] = packet[:-1, :3]
+        self.velocities[:] = packet[:-1, 3:]
+        self._center, self._velocity = packet[-1, :3], packet[-1, 3:]
+        if metrics is not None:
+            metrics.read(packet.nbytes)
 
     def grab_forces(self, grab: Grab):
-        i = self.surface[grab.vertex]
-        # Distribute a bounded spring over a material patch, even after deformation.
-        r2 = np.sum((self.rest - self.rest[i]) ** 2, axis=1)
-        weights = self.masses * (0.05 + np.exp(-r2 / (0.45 * self.radius) ** 2))
+        xp = self.xp
+        i = self.host_surface[grab.vertex]
+        r2 = xp.sum((self.rest - self.rest[i]) ** 2, axis=1)
+        weights = self.masses * (0.05 + xp.exp(-r2 / (0.45 * self.radius) ** 2))
         weights /= weights.sum()
-        accel = 300 * (grab.target - self.x[i]) - 24 * (weights @ self.v)
-        accel *= min(1.0, 65 / max(np.linalg.norm(accel), 1e-8))
+        accel = 300 * (xp.asarray(grab.target) - self.x[i]) - 24 * (weights[:, None] * self.v).sum(axis=0)
+        accel *= xp.minimum(1.0, 65 / xp.maximum(xp.linalg.norm(accel), 1e-8))
         return weights[:, None] * self.mass * accel
 
     def advance(self, gravity, grab, dt, iterations, host_contact, device_contact, metrics=None,
-                *, ground_counts=None):
+                *, ground_counts=None, sync_display=True, forces=None):
         self.solver.material = MATERIALS[self.stiffness]
-        forces = self.grab_forces(grab) if grab and grab.body is self else None
+        if forces is None and grab and grab.body is self:
+            forces = self.grab_forces(grab)
         # Combined callbacks can count ground forces before adding sphere forces.
         if ground_counts is None:
             ground_counts = []
@@ -148,7 +182,9 @@ class Solid(Body):
         if metrics is not None:
             # The CUDA solver synchronizes its final finite-state check before returning.
             metrics.solver_ns += perf_counter_ns() - start
-        if self.solver.backend == "cuda":
+        if metrics is not None and self.solver.backend == "cuda":
+            metrics.read(1)  # solver finite-state check
+        if self.solver.backend == "cuda" and self.xp is np:  # explicit host reference
             if metrics is not None:
                 start = perf_counter_ns()
             x, v = x.get(), v.get()
@@ -158,12 +194,19 @@ class Solid(Body):
         if ground_counts:
             import cupy as cp
 
-            metrics.ground_contacts += int(cp.stack(ground_counts).sum().get())
+            total = cp.stack(ground_counts).sum().get()
+            metrics.read(total.nbytes)
+            metrics.ground_contacts += int(total)
+        if self.xp is not np and (not sync_display or not self.visible):
+            return
         if metrics is not None:
             start = perf_counter_ns()
-        self.sync()
+        self.sync(metrics)
         if metrics is not None:
-            metrics.surface_ns += perf_counter_ns() - start
+            if self.xp is np:
+                metrics.surface_ns += perf_counter_ns() - start
+            else:
+                metrics.readback_ns += perf_counter_ns() - start
 
 
 def ground_contact(x, vertices, accumulator, previous, dt):
@@ -180,6 +223,13 @@ def ground_contact(x, vertices, accumulator, previous, dt):
 def sphere_contacts(solids, dt, gravity, metrics=None, *, proxy_model="adaptive",
                     device=False, friction=0., eps=GROUND_EPS, counts=None, grab=None):
     """Freeze the other spheres at a common prediction, independent of solve order."""
+    if device:
+        from .device_scene import DeviceScene
+        import cupy as cp
+
+        forces = grab.body.grab_forces(grab) if grab else None
+        return DeviceScene(solids, proxy_model, friction, eps).prepare(
+            dt, cp.asarray(gravity), grab, forces, counts, metrics)
     centers, offsets, radii_by_body, bounds = [], [], [], []
     for solid in solids:
         points = solid.positions + dt * solid.velocities + dt**2 * np.asarray(gravity)
@@ -220,9 +270,9 @@ def sphere_contacts(solids, dt, gravity, metrics=None, *, proxy_model="adaptive"
     neighbors = find_spatial_hash_neighbors(proxies, radii)
     callbacks = []
     start = 0
-    if device or friction:
+    if friction:
         return shared_contacts(solids, candidates, offsets, proxies, owners, radii, weights,
-                               neighbors, metrics, device, friction, eps, counts)
+                               neighbors, metrics, friction, eps, counts)
     for index, solid in enumerate(solids):
         pairs = {}
         n = len(solid.x)
@@ -241,7 +291,7 @@ def sphere_contacts(solids, dt, gravity, metrics=None, *, proxy_model="adaptive"
 
 
 def shared_contacts(solids, candidates, offsets, proxies, owners, radii, weights,
-                    neighbors, metrics, device, friction, eps, counts):
+                    neighbors, metrics, friction, eps, counts):
     """Map independent solver batches into one frozen, global proxy snapshot."""
     pairs = [(i, j) for i, row in enumerate(neighbors) for j in row
              if i < j and owners[i] != owners[j]]
@@ -249,10 +299,6 @@ def shared_contacts(solids, candidates, offsets, proxies, owners, radii, weights
         return [None] * len(solids)
     if metrics is not None:
         metrics.candidate_pairs += 2 * len(pairs)
-    if device:
-        import cupy as xp
-    else:
-        xp = np
 
     starts = np.cumsum([0] + [len(s.x) for s in solids[:-1]])
     vertices = np.concatenate([base + s.surface[mask] for base, s, mask
@@ -262,37 +308,26 @@ def shared_contacts(solids, candidates, offsets, proxies, owners, radii, weights
     data = SphereProxyData(vertices, owners, np.concatenate([np.flatnonzero(m) for m in candidates]),
                            radii, np.zeros_like(radii), np.ones_like(radii) if weights is None
                            else weights, geometric_weights=True)
-    build = make_sphere_device_contact if device else make_sphere_contact_batch
-    contact = build(data, pairs=pairs, k_normal=650., friction_mu=friction,
-                    eps_u=eps, active_counts=counts)
+    contact = make_sphere_contact_batch(data, pairs=pairs, k_normal=650., friction_mu=friction,
+                                        eps_u=eps, active_counts=counts)
     # Proxy centers from the host hash are float64 even for float32 solvers.
     # Preserve them exactly for the color-batch penetration recheck.
-    old = np.vstack([s.x + offset for s, offset in zip(solids, offsets)]).astype(proxies.dtype, copy=False)
-    predicted = old.copy()
-    predicted[vertices] = proxies
-    previous = xp.asarray(old)
-    points = xp.asarray(predicted)
+    previous = np.vstack([s.x + offset for s, offset in zip(solids, offsets)])
+    points = previous.copy()
+    points[vertices] = proxies
     contact.prepare_step(points, previous)
 
-    def bind(base, offset):
-        shift = xp.asarray(offset)
-
-        def update(x, batch):
-            indices = batch + base
-            points[indices] = x[batch] + shift[batch]
-            return indices
-
-        def gpu(x, batch, unused_previous, dt):
-            return contact(points, update(x, batch), previous, dt)
-
+    def bind(base, shift):
         def cpu(x, batch, accumulator, unused_previous, dt):
             class LocalAccumulator:
                 def add_force_hessian(self, vertex, force, hessian):
                     accumulator.add_force_hessian(vertex - base, force, hessian)
 
-            contact(points, update(x, batch), LocalAccumulator(), previous, dt)
+            indices = batch + base
+            points[indices] = x[batch] + shift[batch]
+            contact(points, indices, LocalAccumulator(), previous, dt)
 
-        return gpu if device else cpu
+        return cpu
 
     involved = set(owners[np.asarray(pairs).ravel()])
     return [bind(int(base), offset) if i in involved else None
@@ -391,11 +426,13 @@ class VBDSimulation:
 
     def __init__(self, mesh=None, *, backend="cpu", iterations=2, obstacle=None,
                  subdivisions=1, single_sphere=False, proxy_model="adaptive",
-                 sphere_friction=0., sphere_eps=GROUND_EPS, host_spheres=False):
+                 sphere_friction=0., sphere_eps=GROUND_EPS, host_spheres=False, sync_display=True):
         if not np.isfinite(sphere_friction) or sphere_friction < 0:
             raise ValueError("sphere_friction must be finite and nonnegative")
         if not np.isfinite(sphere_eps) or sphere_eps <= 0:
             raise ValueError("sphere_eps must be finite and positive")
+        self.sync_display = sync_display
+        self._device_scene = None
         self.sphere_friction = sphere_friction
         self.sphere_eps = sphere_eps
         self.device_spheres = backend == "cuda" and not host_spheres
@@ -409,7 +446,7 @@ class VBDSimulation:
         if mesh is not None:
             with np.load(mesh, allow_pickle=False) as archive:
                 self.solids.append(Solid(archive, Path(mesh).stem, (0.2, 0.4, 0.91),
-                                         "standard", backend))
+                                         "standard", backend, resident=self.device_spheres))
         else:
             spheres = [
                 ((-1.15, 1.24, 0.08), 0.88, (0.20, 0.40, 0.91), "standard"),
@@ -420,7 +457,7 @@ class VBDSimulation:
                 spheres = spheres[:1]
             for i, (center, radius, color, stiffness) in enumerate(spheres):
                 self.solids.append(Solid(sphere_mesh(center, radius, subdivisions), f"Sphere {i + 1:02}",
-                                         color, stiffness, backend))
+                                         color, stiffness, backend, resident=self.device_spheres))
         self.bodies = list(self.solids)
         if backend == "cuda":
             self.device_ground = make_device_contact(
@@ -447,13 +484,31 @@ class VBDSimulation:
     def step(self, gravity, grab, *, metrics=None):
         counts = [] if metrics is not None else None
         events = [] if metrics is not None else None
+        forces = None
+        if self.device_spheres:
+            import cupy as cp
+            upload_gravity = not isinstance(gravity, cp.ndarray)
+            gravity = cp.asarray(gravity, dtype=cp.float32)
+            if metrics is not None and upload_gravity:
+                metrics.write(gravity.nbytes)
+            if grab is not None:
+                forces = grab.body.grab_forces(grab)
+                if metrics is not None:
+                    metrics.write(np.asarray(grab.target).nbytes)
         if len(self.solids) > 1:
             if metrics is not None:
                 start = perf_counter_ns()
-            contacts = sphere_contacts(self.solids, self.dt, gravity, metrics,
-                                       proxy_model=self.proxy_model, device=self.device_spheres,
-                                       friction=self.sphere_friction, eps=self.sphere_eps,
-                                       counts=counts, grab=grab)
+            if self.device_spheres:
+                from .device_scene import DeviceScene
+                settings = (self.proxy_model, self.sphere_friction, self.sphere_eps)
+                if (self._device_scene is None or self._device_scene.solids != tuple(self.solids)
+                        or self._device_scene.settings != settings):
+                    self._device_scene = DeviceScene(self.solids, *settings)
+                contacts = self._device_scene.prepare(self.dt, gravity, grab, forces, counts, metrics)
+            else:
+                contacts = sphere_contacts(self.solids, self.dt, gravity, metrics,
+                                           proxy_model=self.proxy_model, friction=self.sphere_friction,
+                                           eps=self.sphere_eps, counts=counts, grab=grab)
             if metrics is not None:
                 if self.device_spheres and any(contacts):
                     import cupy as cp
@@ -476,7 +531,8 @@ class VBDSimulation:
                 ground_counts = [] if metrics is not None else None
                 device = device_contacts(device, sphere, self.device_obstacle, ground_counts, events)
             solid.advance(gravity, grab, self.dt, self.iterations, host, device, metrics,
-                          ground_counts=ground_counts)
+                          ground_counts=ground_counts, sync_display=self.sync_display,
+                          forces=forces if grab and grab.body is solid else None)
         if events:
             import cupy as cp
             metrics.contact_ns += round(sum(cp.cuda.get_elapsed_time(a, b)
@@ -484,6 +540,8 @@ class VBDSimulation:
         if counts:
             if self.device_spheres:
                 import cupy as cp
-                metrics.active_pairs += int(cp.stack(counts).sum().get())
+                total = cp.stack(counts).sum().get()
+                metrics.read(total.nbytes)
+                metrics.active_pairs += int(total)
             else:
                 metrics.active_pairs += sum(counts)
