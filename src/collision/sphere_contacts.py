@@ -453,10 +453,8 @@ def make_sphere_device_contact(
 ):
     """Build GPU callback for VBD_Solver(..., backend='cuda').step(device_contact=...).
 
-    CPU spatial hash generates candidate pairs once per physical step and uploads
-    a bidirectional vertex-accessed CSR to GPU. During color-batch iterations
-    the callback is pure CuPy vectorized GPU computation with no host-device
-    synchronization.
+    Dynamic candidates and vertex CSR stay on the device. Explicit brute
+    force is a CPU reference path. Fixed host pairs are uploaded once.
     """
     if cp is None:
         raise RuntimeError(
@@ -507,18 +505,27 @@ def make_sphere_device_contact(
         }
         state["n_vertices"] = n_vertices
 
+    grid = None
+    if fixed_pairs is None and not brute_force:
+        from .spatial_hash_gpu import DeviceGrid, device_csr
+        grid = DeviceGrid(data, spatial_hash_cell, spatial_hash_margin)
+        state["vertex_indices_g"] = grid.vertices
+
     def prepare_step(x, previous):
         n_vertices = len(x)
-        if fixed_pairs is None:
+        _validate_vertex_indices(data, n_vertices)
+        state["predicted"] = x[state["vertex_indices_g"]]
+        if grid is not None:
+            candidates = grid.pairs(state["predicted"])
+            state["csr_g"] = device_csr(candidates, grid.vertices, n_vertices)
+            callback.pair_count = len(candidates)
+            callback.count_reads = grid.readbacks
+        elif fixed_pairs is None:
             candidates = generate_candidate_pairs_cpu(
-                cp.asnumpy(x), data, margin=spatial_hash_margin,
-                brute_force=brute_force, spatial_hash_cell=spatial_hash_cell,
-            )
+                cp.asnumpy(x), data, margin=spatial_hash_margin, brute_force=True)
             rebuild_csr(candidates, n_vertices)
         elif state["csr_g"] is None or state["n_vertices"] != n_vertices:
             rebuild_csr(fixed_pairs, n_vertices)
-        # Gather only proxy positions. Previous positions stay fixed throughout the step.
-        state["predicted"] = x[state["vertex_indices_g"]]
         state["prev_ref"] = previous
 
     def callback(x, vertices, previous, dt):
@@ -565,9 +572,9 @@ def make_sphere_device_contact(
         r_sum = r_eff_g[self_p] + r_eff_g[other_p]
         pen = r_sum - dist
         pair_mask = entry_mask & (pen > 0.0)
-        if active_counts is not None:
+        if callback.active_counts is not None:
             # Benchmark counters stay on device until the step finishes.
-            active_counts.append(cp.count_nonzero(pair_mask))
+            callback.active_counts.append(cp.count_nonzero(pair_mask))
 
         safe_dist = cp.where(dist > 1e-12, dist, cp.ones_like(dist))
         n = dx / safe_dist[..., None]
@@ -627,4 +634,5 @@ def make_sphere_device_contact(
         return force, hessian
 
     callback.prepare_step = prepare_step
+    callback.active_counts = active_counts
     return callback
