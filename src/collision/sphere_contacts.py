@@ -266,7 +266,8 @@ def _pair_response(
     if dist > 1e-12:
         n = dx / dist
     else:
-        n = np.array([1.0, 0.0, 0.0], dtype=np.float64)
+        # CSR contains both orientations. Vertex IDs are distinct even at zero distance.
+        n = np.array([1.0 if vp < vq else -1.0, 0.0, 0.0])
 
     load = float(k_normal) * pen
     f_n = load * n
@@ -576,7 +577,7 @@ def make_sphere_device_contact(
         safe_dist = cp.where(dist > 1e-12, dist, cp.ones_like(dist))
         n = dx / safe_dist[..., None]
         fallback = cp.zeros_like(n)
-        fallback[..., 0] = 1.0
+        fallback[..., 0] = cp.where(verts[:, None] < vq, 1.0, -1.0)
         n = cp.where((dist > 1e-12)[..., None], n, fallback)
 
         load = float(k_normal) * pen

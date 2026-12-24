@@ -430,3 +430,40 @@ def test_cuda_three_ball_scene_device_contact_only_and_order():
         )
     assert bool(cp.all(cp.isfinite(x)))
     assert bool(cp.all(cp.isfinite(v)))
+
+@pytest.mark.parametrize("backend", ["cpu", "cuda"])
+def test_coincident_bilateral_force(backend):
+    distance = 0.0
+    if backend == "cuda" and not _cuda_available():
+        pytest.skip("CuPy with NVIDIA CUDA device required")
+    xp = np if backend == "cpu" else sc.cp
+    data = SphereProxyData(
+        vertex_indices=np.array([1, 0]), object_ids=np.array([0, 1]),
+        proxy_ids=np.zeros(2, dtype=int), radii=np.full(2, 0.15),
+        insets=np.zeros(2), weights=np.ones(2),
+    )
+    factory = make_sphere_contact_batch if backend == "cpu" else make_sphere_device_contact
+    cb = factory(data, friction_mu=0.3)
+    old = np.array([[0., 0., 0.], [0.0, 0.0, 0.]])
+    predicted = np.array([[0., 0., 0.], [distance, 0., 0.]])
+    previous = xp.asarray(old)
+    x = xp.array(predicted)
+
+    def evaluate(indices):
+        vertices = xp.asarray(indices)
+        if backend == "cuda":
+            f, h = cb(x, vertices, previous, 0.01)
+            return xp.asnumpy(f), xp.asnumpy(h)
+        gradient = np.zeros((len(indices), 3))
+        h = np.zeros((len(indices), 3, 3))
+        cb(x, vertices, ContactAccumulator(vertices, gradient, h), previous, 0.01)
+        return -gradient, h
+
+    f_ref, h_ref = compute_sphere_contact_reference(
+        predicted, old, 0.01, data, friction_mu=0.3,
+    )
+    f, h = evaluate([0, 1])
+    np.testing.assert_allclose(abs(f[0, 0]), 1000 * (0.30 - distance))
+    np.testing.assert_allclose(f.sum(axis=0), 0., atol=1e-10)
+    np.testing.assert_allclose(f, f_ref)
+    np.testing.assert_allclose(h, h_ref)
