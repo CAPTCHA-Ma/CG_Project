@@ -105,6 +105,11 @@ class CudaSolver:
             x = cp.where(restore, previous, x)
             f = cp.where(restore, previous_f, f)
 
+        # A caller may reuse the same positions buffer across physical steps.
+        prepare = getattr(device_contact, "prepare_step", None)
+        if prepare is not None:
+            prepare(x, previous)
+
         host_contacts = collision is not None or contact_batch is not None
         if host_contacts:
             previous_host = cp.asnumpy(previous)

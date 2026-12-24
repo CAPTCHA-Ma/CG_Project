@@ -11,6 +11,23 @@ from .collision import (
     make_device_contact,
     make_sdf_query_from_mesh_data,
 )
+from .sphere_contacts import (
+    SphereProxyData,
+    generate_candidate_pairs_cpu,
+    build_bidirectional_proxy_adjacency,
+    build_vertex_contact_csr,
+    compute_sphere_contact_reference,
+    make_sphere_contact_batch,
+    make_sphere_device_contact,
+)
+from .sdf_gpu import (
+    extract_sdf_arrays,
+    trilinear_sdf_batch,
+    sdf_contact_terms_xp,
+    compute_sdf_contact_reference_np,
+    make_sdf_device_contact,
+    make_combined_device_contact,
+)
 
 __all__ = [
     "add_plane_collision",
@@ -24,4 +41,17 @@ __all__ = [
     "make_contact_batch",
     "make_device_contact",
     "make_sdf_query_from_mesh_data",
+    "SphereProxyData",
+    "generate_candidate_pairs_cpu",
+    "build_bidirectional_proxy_adjacency",
+    "build_vertex_contact_csr",
+    "compute_sphere_contact_reference",
+    "make_sphere_contact_batch",
+    "make_sphere_device_contact",
+    "extract_sdf_arrays",
+    "trilinear_sdf_batch",
+    "sdf_contact_terms_xp",
+    "compute_sdf_contact_reference_np",
+    "make_sdf_device_contact",
+    "make_combined_device_contact",
 ]

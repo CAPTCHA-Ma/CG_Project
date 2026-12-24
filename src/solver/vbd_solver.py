@@ -361,6 +361,9 @@ class VBD_Solver:
                 x, F = previous.copy(), previous_F.copy()
         snapshot = x.view()
         snapshot.flags.writeable = False
+        prepare = getattr(contact_batch, "prepare_step", None)
+        if prepare is not None:
+            prepare(snapshot, previous)
         damping = self._damping_blocks(previous_F, dt)
         if self.damping:
             previous_cofactor = _cofactor(previous_F)
