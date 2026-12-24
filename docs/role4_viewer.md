@@ -29,6 +29,8 @@ py -3.12 -m venv .venv
 
 默认每步做两轮 VBD 迭代。CUDA 首次启动需要编译内核。CUDA 模式下，地面、球间及静态 SDF 接触均通过设备回调计算。CUDA 在显存中保留完整状态、质量、静息位置及索引。每步在 GPU 上预测代理位置、构建空间哈希和双向邻接表。可见物体一次回传表面位置、表面速度及质量加权的质心与速度。隐藏物体继续参与求解，重新显示时刷新。无窗口运行可设置 `VBDSimulation(backend="cuda", sync_display=False)`，此时主机显示缓存保持上次同步的值，需要时可调用 `solid.sync()`。窗口每次刷新最多推进一个 VBD 步，计算跟不上时播放速度会降低。
 
+CUDA 多球窗口默认合并同色批次并融合地面与球间碰撞。加 `--batch-mode reference` 可逐球求解，`--batch-mode batch` 只合并批次。单球沿用原路径。无窗口脚本可用 `VBDSimulation(backend="cuda", batch_mode="fused", sync_display=False)`。详见[模式说明与实测结果](role2_batch.md)。
+
 ### 从角色 1 的网格启动
 
 在项目根目录生成示例网格并作为单个动态软体载入。若模型最低点低于地面，载入时会整体上移，底部留出模型高度的 10%。

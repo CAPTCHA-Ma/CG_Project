@@ -74,6 +74,7 @@ class _ColorBatch:
     rows: Array
     elements: Array
     shape_gradients: Array
+    color: int
 
 
 class ContactAccumulator:
@@ -262,7 +263,7 @@ class VBD_Solver:
             local_rows[vertices] = np.arange(len(vertices))
             elements, corners = np.where((colors[self._tets] == color) & ~self._fixed[self._tets])
             rows = local_rows[self._tets[elements, corners]]
-            batches.append(_ColorBatch(vertices, rows, elements, self._shape_gradients[elements, corners]))
+            batches.append(_ColorBatch(vertices, rows, elements, self._shape_gradients[elements, corners], color))
         return batches
 
     def _deformation(self, positions: Array) -> Array:
@@ -309,6 +310,13 @@ class VBD_Solver:
         np.minimum.at(scale, batch.rows[limited], fractions)
         return delta * scale[:, None]
 
+    @staticmethod
+    def _validate_step(dt, iterations):
+        if not np.isfinite(dt) or dt <= 0:
+            raise ValueError("dt must be finite and strictly positive")
+        if not isinstance(iterations, (int, np.integer)) or iterations < 1:
+            raise ValueError("iterations must be a positive integer")
+
     def step(
         self,
         positions: Array,
@@ -332,10 +340,7 @@ class VBD_Solver:
         contact forces and energy Hessians for an entire batch.
         The shared position snapshots are read-only during each color pass.
         """
-        if not np.isfinite(dt) or dt <= 0:
-            raise ValueError("dt must be finite and strictly positive")
-        if not isinstance(iterations, (int, np.integer)) or iterations < 1:
-            raise ValueError("iterations must be a positive integer")
+        self._validate_step(dt, iterations)
         if self._cuda is not None:
             return self._cuda.step(self, positions, velocities, dt, iterations, gravity,
                                    external_forces, collision, contact_batch, device_contact)

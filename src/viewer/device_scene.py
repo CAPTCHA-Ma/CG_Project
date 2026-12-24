@@ -1,17 +1,29 @@
-"""Shared predicted sphere snapshot for independently solved CUDA bodies."""
+"""Shared predicted sphere snapshot for independent or batched CUDA bodies."""
+
+from time import perf_counter_ns
 
 import cupy as cp
 import numpy as np
 
 from src.collision.sphere_contacts import SphereProxyData, make_sphere_device_contact
-from .physics import PROXY_INSET, PROXY_RADIUS
+from src.solver.batched import BatchedCudaSolver
+from .physics import (GROUND_EPS, GROUND_K, GROUND_MU, MATERIALS, PROXY_INSET,
+                      PROXY_RADIUS, device_contacts)
 
 
 class DeviceScene:
-    def __init__(self, solids, model, friction, eps):
+    def __init__(self, solids, model, friction, eps, mode="reference"):
         self.solids = tuple(solids)
-        self.settings = (model, friction, eps)
-        self.starts = np.cumsum([0] + [len(s.x) for s in solids[:-1]]).tolist()
+        self.settings = (model, friction, eps, mode)
+        self.batch = None
+        if mode != "reference":
+            self.batch = BatchedCudaSolver(s.solver for s in solids)
+            self.shift = cp.zeros((self.batch.vertex_count, 3), dtype=cp.float64)
+            self.starts = self.batch.starts[:-1]
+            self.previous = cp.empty_like(self.shift)
+            self.predicted = cp.empty_like(self.shift)
+        else:
+            self.starts = np.cumsum([0] + [len(s.x) for s in solids[:-1]]).tolist()
         self.legacy = model == "legacy"
         self.geometry = []
         vertices, owners, local, radii, weights = [], [], [], [], []
@@ -30,7 +42,16 @@ class DeviceScene:
                                np.concatenate(local), np.concatenate(radii),
                                np.zeros(sum(map(len, radii))), np.concatenate(weights),
                                geometric_weights=True)
-        self.contact = make_sphere_device_contact(data, k_normal=650., friction_mu=friction, eps_u=eps)
+        self.fused = mode == "fused"
+        if self.fused:
+            from src.collision.batch_contacts import BatchContacts
+
+            capacity = max((len(b.vertices) for b in self.batch._batches), default=0)
+            self.contact = BatchContacts(data, self.shift, capacity, stiffness=650.,
+                                         friction=friction, eps=eps,
+                                         ground=(GROUND_K, GROUND_MU, GROUND_EPS))
+        else:
+            self.contact = make_sphere_device_contact(data, k_normal=650., friction_mu=friction, eps_u=eps)
 
     def offset(self, points, geometry):
         if self.legacy:
@@ -45,33 +66,83 @@ class DeviceScene:
 
     def prepare(self, dt, gravity, grab, forces, counts, metrics):
         offsets, old, predicted = [], [], []
-        for solid, geometry in zip(self.solids, self.geometry):
+        acceleration = gravity.astype(cp.float64, copy=False)
+        for solid, geometry, base in zip(self.solids, self.geometry, self.starts):
             x = solid.x.astype(cp.float64, copy=False)
-            points = x + dt*solid.v.astype(cp.float64, copy=False) + dt**2*gravity.astype(cp.float64)
+            points = x + dt*solid.v.astype(cp.float64, copy=False) + dt**2*acceleration
             if grab and grab.body is solid:
                 points += dt**2 * forces / solid.masses[:, None]
-            shift = cp.zeros_like(x)
+            if solid.fixed_mask is not None:
+                points = cp.where(solid.fixed_mask, x, points)
+            if self.batch:
+                body = slice(base, base + len(x))
+                shift = self.shift[body]
+            else:
+                shift = cp.zeros_like(x)
             shift[solid.surface] = self.offset(points[solid.surface], geometry)
-            offsets.append(shift)
-            old.append(x + shift)
-            predicted.append(points + shift)
-        previous, points = cp.vstack(old), cp.vstack(predicted)
+            if self.batch:
+                cp.add(x, shift, out=self.previous[body])
+                cp.add(points, shift, out=self.predicted[body])
+            else:
+                offsets.append(shift)
+                old.append(x + shift)
+                predicted.append(points + shift)
+        if self.batch:
+            previous, points = self.previous, self.predicted
+        else:
+            previous, points = cp.vstack(old), cp.vstack(predicted)
         contact = self.contact
         contact.active_counts = counts
-        contact.prepare_step(points, previous)
+        if self.fused:
+            contact.prepare(points, previous)
+        else:
+            contact.prepare_step(points, previous)
         if metrics is not None:
             metrics.candidate_pairs += 2 * contact.pair_count
             metrics.read(8, contact.count_reads)
-            if contact.pair_count:
+            if contact.pair_count and not self.fused:
                 metrics.read(4)  # maximum CSR row length
+        if self.fused:
+            return [contact]
         if not contact.pair_count:
-            return [None] * len(self.solids)
+            return [None] * (1 if self.batch else len(self.solids))
 
         def bind(base, shift):
             def callback(x, batch, unused_previous, dt):
-                indices = batch + base
+                indices = batch + base if base else batch
                 points[indices] = x[batch] + shift[batch]
                 return contact(points, indices, previous, dt)
             return callback
 
+        if self.batch:
+            return [bind(0, self.shift)]
         return [bind(base, shift) for base, shift in zip(self.starts, offsets)]
+
+    def advance(self, scene, gravity, grab, forces, sphere, metrics, events):
+        """Solve a single global system and restore per-body views, including hidden solids."""
+        if metrics is not None:
+            start = perf_counter_ns()
+        external = None
+        if grab is not None:
+            external = cp.zeros((self.batch.vertex_count, 3), dtype=forces.dtype)
+            base = self.starts[self.solids.index(grab.body)]
+            external[base:base + len(forces)] = forces
+        for solid in self.solids:
+            solid.solver.material = MATERIALS[solid.stiffness]
+        ground_counts = [] if metrics is not None else None
+        contact = device_contacts(None if self.fused else scene.device_ground, sphere,
+                                  scene.device_obstacle, ground_counts, events)
+        x, v = self.batch.step(cp.vstack([s.x for s in self.solids]),
+                               cp.vstack([s.v for s in self.solids]), scene.dt,
+                               iterations=scene.iterations, gravity=gravity,
+                               external_forces=external, device_contact=contact)
+        if metrics is not None:
+            metrics.solver_ns += perf_counter_ns() - start
+            metrics.read(1)
+            if ground_counts:
+                total = cp.stack(ground_counts).sum().get()
+                metrics.read(total.nbytes)
+                metrics.ground_contacts += int(total)
+        for solid, base in zip(self.solids, self.starts):
+            end = base + len(solid.x)
+            solid.finish_step(x[base:end], v[base:end], metrics, scene.sync_display)
