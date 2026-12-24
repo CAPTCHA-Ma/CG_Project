@@ -482,3 +482,35 @@ def test_sphere_step_snapshot_and_bilateral_force(backend, distance):
     np.testing.assert_allclose(evaluate([0, 1])[0], 0.)
     cb.prepare_step(x, previous)
     np.testing.assert_allclose(evaluate([0, 1])[0], f_ref)
+
+
+@pytest.mark.skipif(not _cuda_available(), reason="CUDA required")
+@pytest.mark.parametrize("case", ["empty", "boundary", "dense", "random"])
+def test_device_grid_matches_brute_force(case, scalar_readbacks_only):
+    from src.collision.spatial_hash_gpu import DeviceGrid
+
+    cp = sc.cp
+    rng = np.random.default_rng(612)
+    x = {
+        "empty": np.empty((0, 3)),
+        "boundary": np.array([[-1., 0, 0], [-.25, 0, 0], [0., 0, 0], [.5, 0, 0],
+                              [1., 0, 0], [1.000001, 0, 0]]),
+        "dense": np.zeros((66, 3)),
+        "random": rng.uniform(-1, 1, size=(127, 3)),
+    }[case]
+    n = len(x)
+    r = rng.uniform(.05, .5, n)
+    if case == "boundary":
+        r = np.array([.5, .125, .25, .125, .25, .25])
+    data = SphereProxyData(np.arange(n), np.arange(n) % 7, np.arange(n),
+                           r, np.zeros(n), np.ones(n))
+    expected = generate_candidate_pairs_cpu(x, data, brute_force=True, margin=.125)
+    grid = DeviceGrid(data, cell_size=.25, margin=.125)
+    positions = cp.asarray(x)
+    for repeat in range(2):
+        with scalar_readbacks_only():
+            pairs = grid.pairs(positions)
+        assert isinstance(pairs, cp.ndarray)
+        assert sorted(map(tuple, pairs.get())) == list(map(tuple, expected))
+        if case == "dense":
+            assert grid.readbacks == (2 if repeat == 0 else 1)

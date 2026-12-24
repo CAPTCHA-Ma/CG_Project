@@ -71,6 +71,8 @@ class Controller:
 
     def toggle_visibility(self, body: Body):
         body.visible = not body.visible
+        if body.visible and hasattr(body, "sync"):
+            body.sync()
         if not body.visible and body is self.selected:
             self.select(None)
 
