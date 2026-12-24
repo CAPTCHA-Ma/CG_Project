@@ -267,7 +267,7 @@ def test_combined_gpu_sdf_and_sphere_no_cpu_query():
     spy = _SDFSpy(base_sdf)
 
     data = SphereProxyData(
-        vertex_indices=np.array([0, 4], dtype=np.int64),
+        vertex_indices=np.array([0, 2], dtype=np.int64),
         object_ids=np.array([0, 1], dtype=np.int64),
         proxy_ids=np.array([0, 0], dtype=np.int64),
         radii=np.array([0.15, 0.15], dtype=np.float64),
@@ -295,6 +295,11 @@ def test_combined_gpu_sdf_and_sphere_no_cpu_query():
     prev = x.copy()
     verts = cp.arange(4, dtype=cp.int32)
     f, H = cb(x, verts, prev, 0.01)
+    # Duplicate positions have identical SDF forces. Only the two
+    # proxy vertices should receive the additional sphere response.
+    delta = f[[0, 2]] - f[[1, 3]]
+    assert bool(cp.linalg.norm(delta[0]) > 0)
+    cp.testing.assert_allclose(delta[0], -delta[1], atol=1e-10)
     assert bool(cp.all(cp.isfinite(f)))
     assert bool(cp.all(cp.isfinite(H)))
     assert spy.query_calls == 0
