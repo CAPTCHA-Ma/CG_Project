@@ -111,7 +111,7 @@ def test_cuda_mixed_sphere_and_ground_contacts():
     metrics = StepMetrics()
     cpu.step(gravity, None)
     gpu.step(gravity, None, metrics=metrics)
-    assert metrics.batch_position_readbacks > 0
+    assert metrics.batch_position_readbacks == 0
     assert metrics.active_pairs > 0 and metrics.ground_contacts > 0
     for actual, expected in zip(gpu.solids, cpu.solids):
         np.testing.assert_allclose(actual.x, expected.x, atol=2e-5)
@@ -213,10 +213,10 @@ class PhysicsViewerTests(unittest.TestCase):
 
 def test_g01_device_spheres_match_viewer_on_contact():
     require_cuda()
-    from scripts.role3_three_ball_gpu_benchmark import DeviceScene, GRAVITY
+    from scripts.benchmark_viewer import GRAVITY
 
-    host = VBDSimulation(backend="cuda")
-    device = DeviceScene(backend="cuda")
+    host = VBDSimulation(backend="cuda", host_spheres=True)
+    device = VBDSimulation(backend="cuda")
     before, after = StepMetrics(), StepMetrics()
     for scene, metrics in ((host, before), (device, after)):
         # Bring the second sphere into contact without touching the floor.
@@ -228,6 +228,64 @@ def test_g01_device_spheres_match_viewer_on_contact():
     assert before.ground_contacts == after.ground_contacts == 0
     assert before.batch_position_readbacks > 0
     assert after.batch_position_readbacks == 0
-    for a, b in zip(host.solids, device.solids):
-        np.testing.assert_allclose(a.x, b.x, atol=2e-6)
-        np.testing.assert_allclose(a.v, b.v, atol=2e-4)
+    # The first solve switches physical positions to float32. Later steps
+    # must keep the host hash's float64 proxy centers for penetration tests.
+    for _ in range(4):
+        host.step(GRAVITY, None)
+        device.step(GRAVITY, None)
+        for a, b in zip(host.solids, device.solids):
+            np.testing.assert_allclose(a.x, b.x, atol=2e-6)
+            np.testing.assert_allclose(a.v, b.v, atol=2e-4)
+
+
+@pytest.mark.parametrize("model", ["adaptive", "legacy"])
+def test_cuda_viewer_friction_and_solve_order(model):
+    cp = require_cuda()
+
+    def run(backend, mu, reverse=False):
+        scene = VBDSimulation(backend=backend, proxy_model=model, sphere_friction=mu)
+        second = scene.solids[1]
+        second.x += [-0.4, -0.35, 0.18]
+        second.v[:, 2] = 0.7
+        second.sync()
+        if reverse:
+            scene.solids.reverse()
+        metrics = StepMetrics()
+        with patch.object(cp, "asnumpy", side_effect=AssertionError("host batch")):
+            scene.step(np.zeros(3), None, metrics=metrics)
+        assert metrics.active_pairs > 0
+        assert metrics.batch_position_readbacks == 0
+        return np.vstack([s.v for s in scene.bodies])
+
+    sliding = run("cuda", 0.3)
+    np.testing.assert_allclose(sliding, run("cpu", 0.3), atol=2e-4)
+    np.testing.assert_allclose(sliding, run("cuda", 0.3, True), atol=2e-5)
+    assert np.linalg.norm(sliding - run("cuda", 0.)) > 1e-3
+
+
+def test_cuda_viewer_static_sdf_with_spheres(tmp_path):
+    cp = require_cuda()
+    path = tmp_path / "sphere.npz"
+    coords = np.linspace(-4., 4., 33)
+    xyz = np.stack(np.meshgrid(coords, coords, coords, indexing="ij"), axis=-1)
+    np.savez(path, **sphere_mesh((0, 0, 0), 1), sdf_origin=np.full(3, -4.),
+             sdf_cell=0.25, sdf_data=np.linalg.norm(xyz, axis=-1) - 1.)
+    with patch("src.viewer.physics.make_sdf_query_from_mesh_data",
+               side_effect=AssertionError("CPU SDF query")):
+        scene = VBDSimulation(backend="cuda", obstacle=path, sphere_friction=0.3)
+    fixed = scene.bodies[-1].positions.copy()
+    ref = VBDSimulation(backend="cuda", sphere_friction=0.3)
+    for sim in (scene, ref):
+        sim.solids[1].x += [-0.4, -0.35, 0.18]
+        sim.solids[1].sync()
+    metrics = StepMetrics()
+    solver = scene.solids[0].solver
+    with patch.object(solver, "step", wraps=solver.step) as solve:
+        with patch.object(cp, "asnumpy", side_effect=AssertionError("host batch")):
+            scene.step(np.zeros(3), None, metrics=metrics)
+        assert solve.call_args.kwargs["contact_batch"] is None
+        assert callable(solve.call_args.kwargs["device_contact"])
+    ref.step(np.zeros(3), None)
+    assert metrics.active_pairs > 0 and metrics.batch_position_readbacks == 0
+    assert np.linalg.norm(scene.solids[0].v - ref.solids[0].v) > 1e-3
+    np.testing.assert_array_equal(scene.bodies[-1].positions, fixed)

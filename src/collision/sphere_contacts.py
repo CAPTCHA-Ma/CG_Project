@@ -32,6 +32,7 @@ class SphereProxyData:
     radii: np.ndarray
     insets: np.ndarray
     weights: np.ndarray
+    geometric_weights: bool = False
 
     def __post_init__(self):
         vertex_indices = np.asarray(self.vertex_indices, dtype=np.int64).copy()
@@ -297,7 +298,8 @@ def _pair_response(
         else:
             H_t = (c / denom) * P_t
 
-    w_pair = 0.5 * (float(data.weights[p]) + float(data.weights[q]))
+    wp, wq = data.weights[p], data.weights[q]
+    w_pair = np.sqrt(wp * wq) if data.geometric_weights else 0.5 * (wp + wq)
     f_on_p = w_pair * (f_n + f_t)
     H_block = w_pair * (H_n + H_t)
     return f_on_p, H_block
@@ -358,6 +360,7 @@ def compute_sphere_contact_reference(
 def make_sphere_contact_batch(
     data: SphereProxyData,
     *,
+    active_counts=None,
     pairs=None,
     k_normal: float = 1000.0,
     friction_mu: float = 0.0,
@@ -416,6 +419,8 @@ def make_sphere_contact_batch(
                 )
                 if res is None:
                     continue
+                if active_counts is not None:
+                    active_counts.append(1)
                 f_self, H_block = res
                 f_total += f_self
                 H_total += H_block
@@ -605,7 +610,8 @@ def make_sphere_device_contact(
             f_t = cp.zeros_like(f_n)
             H_t = cp.zeros_like(H_n)
 
-        w_pair = 0.5 * (weights_g[self_p] + weights_g[other_p])
+        wp, wq = weights_g[self_p], weights_g[other_p]
+        w_pair = cp.sqrt(wp * wq) if data.geometric_weights else 0.5 * (wp + wq)
         f_items = w_pair[..., None] * (f_n + f_t)
         H_items = w_pair[..., None, None] * (H_n + H_t)
 

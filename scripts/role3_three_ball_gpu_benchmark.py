@@ -7,7 +7,6 @@ from pathlib import Path
 import sys
 from time import perf_counter_ns
 
-import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -16,85 +15,12 @@ if str(ROOT) not in sys.path:
 from scripts.benchmark_viewer import (
     GRAVITY, LEVELS, cuda_unavailable, hardware, physics_summary, positive,
 )
-from src.collision.sphere_contacts import SphereProxyData, make_sphere_device_contact
-from src.viewer.physics import StepMetrics, VBDSimulation, sphere_contacts
-
-
-class DeviceScene(VBDSimulation):
-    """Keep the viewer's independent solvers, adaptive proxies and ground response."""
-
-    def device_pairs(self, solid, proxies, radii, pairs, offset, surface_radii, weights, metrics):
-        import cupy as cp
-
-        # Local vertices precede a frozen tail of predicted neighbor centers.
-        n = len(solid.x)
-        left, right = np.array([(i, j) for i, js in pairs.items() for j in js]).T
-        local = np.zeros(n)
-        local[solid.surface] = surface_radii
-        local_weight = np.zeros(n)
-        local_weight[solid.surface] = solid.proxies.weight
-        # Duplicate endpoints per edge to reproduce the viewer's geometric
-        # mean with the device callback's arithmetic weight reduction.
-        pair_weight = np.sqrt(local_weight[left] * weights[right - n])
-        count = len(left)
-        ids = np.arange(count)
-        data = SphereProxyData(
-            vertex_indices=np.r_[left, right],
-            object_ids=np.repeat([0, 1], count),
-            proxy_ids=np.tile(ids, 2),
-            radii=np.r_[local[left], radii[right - n]],
-            insets=np.zeros(2 * count),
-            weights=np.tile(pair_weight, 2),
-        )
-        sphere = make_sphere_device_contact(
-            data, pairs=np.column_stack((ids, ids + count)), k_normal=650.,
-            friction_mu=0., active_counts=self.counts,
-        )
-        points = cp.asarray(np.vstack((solid.x + offset, proxies)))
-        offsets = cp.asarray(offset)
-        # The tail already contains all predicted neighbors. No relative
-        # velocities are needed for the viewer's frictionless sphere pairs.
-        sphere.prepare_step(points, points)
-
-        def combined(x, vertices, previous, dt):
-            force, hessian = self.device_ground(x, vertices, previous, dt)
-            self.ground_counts.append(cp.count_nonzero(force[:, 1] > 0))
-            start, end = cp.cuda.Event(), cp.cuda.Event()
-            start.record()
-            points[vertices] = x[vertices] + offsets[vertices]
-            f, h = sphere(points, vertices, points, dt)
-            result = force + f, hessian + h
-            end.record()
-            self.events.append((start, end))
-            return result
-
-        return combined
-
-    def step(self, gravity, grab, *, metrics=None):
-        import cupy as cp
-
-        if metrics is None:
-            metrics = StepMetrics()
-        self.events, self.counts = [], []
-        start = perf_counter_ns()
-        callbacks = sphere_contacts(self.solids, self.dt, gravity, metrics,
-                                    factory=self.device_pairs)
-        cp.cuda.get_current_stream().synchronize()
-        metrics.search_ns = perf_counter_ns() - start
-        for solid, cb in zip(self.solids, callbacks):
-            self.ground_counts = []
-            solid.advance(gravity, grab, self.dt, self.iterations, None,
-                          cb or self.device_ground, metrics,
-                          ground_counts=self.ground_counts if cb else None)
-        metrics.contact_ns = round(sum(cp.cuda.get_elapsed_time(a, b)
-                                       for a, b in self.events) * 1e6)
-        if self.counts:
-            metrics.active_pairs = int(cp.stack(self.counts).sum().get())
+from src.viewer.physics import StepMetrics, VBDSimulation
 
 
 def run_case(faces, device, steps, warmup):
-    cls = DeviceScene if device else VBDSimulation
-    scene = cls(backend="cuda", iterations=2, subdivisions=LEVELS[faces])
+    scene = VBDSimulation(backend="cuda", iterations=2, subdivisions=LEVELS[faces],
+                          host_spheres=not device)
     samples = []
 
     def advance():

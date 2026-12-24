@@ -263,6 +263,7 @@ def compute_sdf_contact_reference_np(
 def make_sdf_device_contact(
     sdf=None,
     *,
+    upload_dtype=None,
     k_sdf=2000.0,
     kf=50.0,
     friction_mu=None,
@@ -273,7 +274,7 @@ def make_sdf_device_contact(
 ):
     """Build pure-GPU device contact callback for SDF and optional Y-plane.
 
-    SDF arrays are uploaded to GPU once at construction time.
+    Pass upload_dtype to upload at construction, otherwise cache on first use.
     Callback performs no CPU SDF query and no host-device synchronization.
     """
     if cp is None:
@@ -308,6 +309,9 @@ def make_sdf_device_contact(
             )
         dtype_cache[key] = cached
         return cached
+
+    if upload_dtype is not None:
+        get_arrays(upload_dtype)
 
     def callback(x, vertices, previous, dt):
         dtype = x.dtype
