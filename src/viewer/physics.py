@@ -462,7 +462,9 @@ class VBDSimulation:
     def __init__(self, mesh=None, *, backend="cpu", iterations=2, obstacle=None,
                  subdivisions=1, single_sphere=False, proxy_model="adaptive",
                  sphere_friction=0., sphere_eps=GROUND_EPS, host_spheres=False, sync_display=True,
-                 batch_mode="reference", substeps=1):
+                 batch_mode="reference", substeps=1, sphere_specs=None):
+        if sphere_specs is not None and (mesh is not None or single_sphere or not sphere_specs):
+            raise ValueError("sphere_specs requires a nonempty, standalone sphere scene")
         if substeps is not None and substeps not in SUBSTEPS:
             raise ValueError("substeps must be 1, 2, 4 or None")
         self.substeps = substeps
@@ -495,7 +497,7 @@ class VBDSimulation:
                 self.solids.append(Solid(archive, Path(mesh).stem, (0.2, 0.4, 0.91),
                                          "standard", backend, resident=self.device_spheres))
         else:
-            spheres = [
+            spheres = sphere_specs if sphere_specs is not None else [
                 ((-1.15, 1.24, 0.08), 0.88, (0.20, 0.40, 0.91), "standard"),
                 ((-0.15, 2.76, -0.18), 0.69, (0.99, 0.42, 0.23), "soft"),
                 ((1.44, 0.85, 0.23), 0.62, (0.57, 0.39, 0.90), "firm"),

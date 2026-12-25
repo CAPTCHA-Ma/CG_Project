@@ -1,0 +1,14 @@
+{
+  "fps": 30,
+  "frames": 150,
+  "steps_per_frame": 1,
+  "sphere_faces": 1280,
+  "iterations": 8,
+  "substeps": 2,
+  "gravity": [0, -9.81, 0],
+  "spheres": [
+    {"id": "cobalt", "position": [-2.22, 2.95, 0], "radius": 0.88, "stiffness": "soft",     "color": "#2261ED"},
+    {"id": "coral",  "position": [0, 2.95, 0],     "radius": 0.88, "stiffness": "standard", "color": "#FF5128"},
+    {"id": "jade",   "position": [2.22, 2.95, 0],  "radius": 0.88, "stiffness": "firm",     "color": "#09B990"}
+  ]
+}
