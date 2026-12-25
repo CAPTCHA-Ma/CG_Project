@@ -1,6 +1,24 @@
 # VBD 到 Blender · 固定网格与 MDD
 
-## 玻璃茶壶主镜头
+## 大壶主镜头 · 216 球
+
+参考 [VBD 论文图 11](https://graphics.cs.utah.edu/research/projects/vbd/vbd-siggraph2024.pdf#page=9) 与 [Gaia 场景脚本](https://github.com/AnkaChan/Gaia/blob/main/Simulator/VBDDynamics/ParameterGen/S05_SquishyBalls_Many_DropToTeapot_sequential.py) 的投放数量和排列。项目使用光滑果冻球，未模拟论文中的触须。[大壶配置](../configs/teapot_large.json) 保持球半径 0.82，将茶壶比例由 3 增至 7，内腔体积约为原来的 12.7 倍。按壶腹内径估算，横向可排约 7.6 个球径。原 18 球工程可独立使用。
+
+从仓库根目录执行。首次烘焙前生成一次大壶碰撞资产。若已合入模型，省略第一条命令的 `--ref origin/dev-role1-preprocess`。重新烘焙时复用 NPZ，并指定新的输出目录。
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.prepare_teapot --ref origin/dev-role1-preprocess --scale 7 --resolution 128 --output assets/processed/teapot_large.npz
+$shot = 'outputs/teapot_large02'
+.\.venv\Scripts\python.exe -m scripts.simulate_scene --config configs/teapot_large.json --output $shot
+$blender = '.\build\blender-4.5.9-windows-x64\blender.exe'
+& $blender -b --factory-startup --python-exit-code 1 -P render/blender/build_scene.py -- "$shot/scene.json" --still 900
+```
+
+`pour` 与手写的 `spheres` 二选一。每层 3×3，间距 1.91，相邻层绕竖轴转 60°，从高度 12.4 以 2 m/s 的初速向下投放。每 34 帧一层，最后一层在第 783 帧出现。修改层数或间隔后应给末批留足下落时间。超过六批时使用连续机位，最后一批出场后推近。灯光尺寸、功率和背景随壶体比例调整。
+
+每颗球使用 80 面、42 个表面顶点，Blender 在 Mesh Cache 后细分。接触惩罚允许轻微嵌入，玻璃折射会放大接触斑点。因此大壶配置用 `render_inset` 将细分后的球面沿法线内收 0.045 m。此项仅影响渲染，设为 0 可关闭，不改变 OBJ 或 MDD。900 帧的 216 个 MDD 合计约 94 MiB。查看 `scene.json` 中展开的 `config.spheres` 可逐球调整起始位置和材质。若需完整视频，按下文分阶段渲染命令打开该工程。
+
+## 玻璃茶壶 · 18 球对照镜头
 
 从仓库根目录运行，使用项目虚拟环境和 Blender 4.5。先生成静态碰撞资产，再烘焙动态表面，最后用 Blender 验证缓存、布光与建场。只改摄影机或材质时从第三步开始。
 

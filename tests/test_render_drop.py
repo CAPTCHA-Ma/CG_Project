@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from scripts.prepare_teapot import prepare
-from scripts.simulate_scene import bake, make_scene
+from scripts.simulate_scene import bake, expand_pour, make_scene
 from src.geometry.io_mesh import load_surface_mesh, save_obj
 from src.geometry.test_meshes import make_box
 from src.geometry.sdf import SDF
@@ -90,3 +90,22 @@ def test_invalid_release(frame):
     cfg["spheres"][0]["start_frame"] = frame
     with pytest.raises(ValueError, match="start_frame"):
         make_scene(cfg, "cpu")
+
+
+def test_large_pour():
+    config = Path(__file__).parents[1] / "configs/teapot_large.json"
+    cfg = json.loads(config.read_text(encoding="utf8"))
+    balls = expand_pour(cfg)["spheres"]
+    assert len(balls) == len({b["id"] for b in balls}) == 216
+    assert balls[-1]["start_frame"] < cfg["frames"]
+    for layer in range(24):
+        batch = balls[9*layer:9*layer+9]
+        assert {b["start_frame"] for b in batch} == {1 + layer * 34}
+        pos = np.array([b["position"] for b in batch])
+        r = cfg["pour"]["radius"]
+        assert np.linalg.norm(pos[:, [0, 2]], axis=1).max() + r < .638 * 7
+        a, b = np.triu_indices(9, 1)
+        assert np.linalg.norm(pos[a] - pos[b], axis=1).min() > 2 * r
+    cfg["pour"]["spacing"] = 1.
+    with pytest.raises(ValueError, match="pour"):
+        expand_pour(cfg)

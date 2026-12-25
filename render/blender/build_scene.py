@@ -101,6 +101,24 @@ def glass_teapot(root, info, scene):
 def teapot_cameras(scene, shot):
     scale = shot["static"][0]["scale"]
     starts = sorted({o["start_frame"] for o in shot["objects"]})
+    if len(starts) > 6:
+        # Hold the entire stream in frame instead of cutting on every layer.
+        camera = bpy.data.cameras.new("Continuous pour")
+        camera.lens = 62
+        cam = bpy.data.objects.new(camera.name, camera)
+        bpy.context.collection.objects.link(cam)
+        scene.camera = cam
+        height = shot["bounds"][1][2]
+        for frame, angle, width, z in [
+            (1, -.12, max(4.35 * scale, 2.35 * height), .48 * height),
+            (starts[-1], .08, max(4.35 * scale, 2.35 * height), .48 * height),
+            (shot["frames"], .14, 3.95 * scale, .76 * scale),
+        ]:
+            d = width * camera.lens / camera.sensor_width
+            aim(cam, (d*sin(angle), -d*cos(angle), z + .24*d), (0, 0, z))
+            cam.keyframe_insert("location", frame=frame)
+            cam.keyframe_insert("rotation_euler", frame=frame)
+        return
     # Each batch begins with a wide view. Move closer as it clears the rim.
     for index, (start, stop) in enumerate(zip(starts, starts[1:] + [shot["frames"] + 1])):
         name = f"Pour {index+1:02}"
@@ -137,8 +155,8 @@ def verify(scene, objects):
         for obj, samples in objects:
             actual = np.empty(samples.shape[1:], dtype=np.float32)
             obj.evaluated_get(graph).data.vertices.foreach_get("co", actual.ravel())
-            np.testing.assert_allclose(actual, samples[frame - 1], atol=2e-5, rtol=0,
-                                       err_msg=f"{obj.name} frame {frame}")
+            if not np.all(np.abs(actual - samples[frame - 1]) <= 2e-5):
+                raise ValueError(f"Cache mismatch on {obj.name} frame {frame}")
     print(f"Verified {len(objects)} meshes x {scene.frame_end} frames")
     scene.frame_set(1)
 
@@ -159,11 +177,13 @@ def verify_releases(scene, items, shot):
 
 
 def studio(scene, shot):
+    scale = shot["static"][0]["scale"] / 3 if shot.get("static") else 1.
     # Continuous curved cyclorama, with a slightly reflective floor.
     profile = [(-25, 0)] + [(4 + 4*sin(i*pi/48), 4 - 4*cos(i*pi/48))
                             for i in range(25)] + [(8, 24)]
     floor = mesh_object("Infinity sweep", [(x, y, z) for y, z in profile for x in (-30, 30)],
                         [(i, i+1, i+3, i+2) for i in range(0, 2*len(profile)-2, 2)])
+    floor.scale = (scale,) * 3
     floor.data.materials.append(material("Pearl grey", (.46, .53, .65), .32))
     scene.world = bpy.data.worlds.new("Cool fill")
     scene.world.color = (.22, .26, .34)
@@ -175,10 +195,11 @@ def studio(scene, shot):
     ]:
         light = bpy.data.lights.new(name, "AREA")
         light.shape = "RECTANGLE"
-        light.size, light.size_y, light.energy, light.color = w, h, watts, tint
+        light.size, light.size_y = w * scale, h * scale
+        light.energy, light.color = watts * scale**2, tint
         obj = bpy.data.objects.new(name, light)
         bpy.context.collection.objects.link(obj)
-        aim(obj, position, target)
+        aim(obj, Vector(position) * scale, Vector(target) * scale)
 
     if shot.get("static"):
         teapot_cameras(scene, shot)
@@ -270,6 +291,14 @@ def main():
                 obj.keyframe_insert("hide_viewport", frame=frame)
         sub = obj.modifiers.new("Surface polish", "SUBSURF")
         sub.levels, sub.render_levels = 1, 2
+        inset = shot["config"].get("render_inset", 0)
+        if inset > 0:
+            # Compensate for penalty contact overlap after smoothing, leaving
+            # the simulation mesh and its MDD samples untouched.
+            gap = obj.modifiers.new("Glass contact clearance", "DISPLACE")
+            gap.direction = "NORMAL"
+            gap.mid_level = 0
+            gap.strength = -inset
     for info in shot.get("static", []):
         glass_teapot(root, info, scene)
     studio(scene, shot)

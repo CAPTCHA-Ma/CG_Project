@@ -1,0 +1,22 @@
+{
+  "teapot": "assets/processed/teapot_large.npz",
+  "render_inset": 0.045,
+  "fps": 30,
+  "frames": 900,
+  "steps_per_frame": 1,
+  "sphere_faces": 80,
+  "iterations": 3,
+  "substeps": 2,
+  "sphere_friction": 0.18,
+  "gravity": [0, -9.81, 0],
+  "pour": {
+    "layers": 24,
+    "interval": 34,
+    "spacing": 1.91,
+    "height": 12.4,
+    "radius": 0.82,
+    "stiffness": "firm",
+    "velocity": [0, -2, 0],
+    "palette": ["#F42775", "#FA5297", "#DC2367", "#FF749D", "#E83F85"]
+  }
+}

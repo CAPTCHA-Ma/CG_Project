@@ -3,6 +3,7 @@
 import argparse
 from contextlib import ExitStack
 import json
+from math import cos, pi, sin
 from pathlib import Path
 import re
 
@@ -19,6 +20,28 @@ def vector(value):
     if data.shape != (3,) or not np.isfinite(data).all():
         raise ValueError(f"Expected a finite 3D vector: {value}")
     return data
+
+
+def expand_pour(config):
+    """Release a rotated 3 by 3 layer at each interval (VBD Fig. 11)."""
+    if "pour" not in config:
+        return config
+    p = config["pour"]
+    if ("spheres" in config or not p["palette"] or p["spacing"] < 2 * p["radius"]
+            or any(type(p[k]) is not int or p[k] < 1 for k in ("interval", "layers"))):
+        raise ValueError("Invalid pour dimensions, palette or conflicting spheres")
+    spheres = []
+    for layer in range(p["layers"]):
+        angle = layer * pi / 3
+        for i in range(9):
+            x, z = (i % 3 - 1) * p["spacing"], (i // 3 - 1) * p["spacing"]
+            n = len(spheres)
+            spheres.append(dict(id=f"jelly_{n+1:03}", start_frame=1 + layer * p["interval"],
+                                position=[x*cos(angle) - z*sin(angle), p["height"],
+                                          x*sin(angle) + z*cos(angle)],
+                                radius=p["radius"], stiffness=p["stiffness"],
+                                velocity=p["velocity"], color=p["palette"][n % len(p["palette"])]))
+    return {**{k: v for k, v in config.items() if k != "pour"}, "spheres": spheres}
 
 
 def make_scene(config, backend):
@@ -53,6 +76,7 @@ def make_scene(config, backend):
 
 
 def bake(config, folder, backend="cuda"):
+    config = expand_pour(config)
     gravity = vector(config["gravity"])
     frames, fps, stride = config["frames"], config["fps"], config["steps_per_frame"]
     folder = Path(folder)

@@ -1,6 +1,6 @@
 # VBD 弹性体仿真与渲染项目（CG_Project）
 
-玻璃茶壶分批落球、三球落地镜头支持固定 OBJ + MDD 导出与 Blender 后台渲染。模型合并前后的命令、时间映射和工程打包见[制片指南](docs/role4_render.md)。
+玻璃茶壶主镜头按 24 层投放 216 颗软球，另有 18 球与三球对照场景。固定 OBJ + MDD 导出、建场和 Blender 后台渲染见[制片指南](docs/role4_render.md)。
 
 ## 项目简介
 
