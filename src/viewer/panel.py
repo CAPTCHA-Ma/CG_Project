@@ -138,7 +138,8 @@ class Panel:
                 details += 26
         faces = getattr(c.simulation, "sphere_faces", None)
         resolution = faces in SPHERE_LEVELS
-        controls = 58 if resolution else 0
+        has_iterations = hasattr(c.simulation, "iteration_override")
+        controls = (58 if resolution else 0) + (72 if has_iterations else 0)
         panel_h = min(height - top - 16, 70 + len(c.bodies) * 38 + details + controls)
         ui.SetNextWindowPos((16, top))
         ui.SetNextWindowSize((self.width, max(98, panel_h)) if self.open else (52, 52))
@@ -218,6 +219,23 @@ class Panel:
                 self.reveal = None
                 body = c.selected
             list_h += 58
+        if has_iterations:
+            sim = c.simulation
+            label((x + 18, y + 81 + list_h), "VBD 迭代", size=17)
+            if resolution:
+                ui.SetCursorPos((176, 67 + list_h))
+                changed, auto = ui.Checkbox("自动", sim.iteration_override is None)
+                if changed:
+                    sim.iterations = None if auto else sim.iterations
+            ui.SetCursorPos((18, 100 + list_h))
+            ui.SetNextItemWidth(226)
+            changed, value = ui.SliderInt("##iterations", sim.iterations, 1, 64, "%d 轮")
+            if changed:
+                sim.iterations = min(64, max(1, value))
+            if ui.BeginItemTooltip():
+                ui.TextUnformatted("拖动以手动设定每步迭代次数，下一步生效")
+                ui.EndTooltip()
+            list_h += 72
         if body:
             ui.SetCursorPos((10, 60 + list_h + 10))
             ui.Dummy((1, details - 10))

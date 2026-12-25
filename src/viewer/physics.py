@@ -36,6 +36,7 @@ MATERIALS = {
 GROUND_K = 1800.0
 GROUND_MU = 0.32
 GROUND_EPS = 0.15
+AUTO_ITERATIONS = {80: 2, 320: 5, 1280: 12, 5120: 32}
 PROXY_RADIUS = 0.32
 PROXY_INSET = 0.25
 
@@ -437,6 +438,7 @@ class VBDSimulation:
     dt = 1 / 60
     max_steps_per_frame = 1
 
+    # Keep programmatic benchmarks at two sweeps. The viewer passes None for auto.
     def __init__(self, mesh=None, *, backend="cpu", iterations=2, obstacle=None,
                  subdivisions=1, single_sphere=False, proxy_model="adaptive",
                  sphere_friction=0., sphere_eps=GROUND_EPS, host_spheres=False, sync_display=True,
@@ -458,7 +460,7 @@ class VBDSimulation:
         if proxy_model not in ("adaptive", "legacy"):
             raise ValueError("proxy_model must be 'adaptive' or 'legacy'")
         self.proxy_model = proxy_model
-        self.iterations = iterations
+        self.iteration_override = iterations
         self.label = f"VBD / {backend.upper()}"
         self.device_ground = None
         self.backend = backend
@@ -497,6 +499,16 @@ class VBDSimulation:
                 points = archive["vertices"][archive["surface_indices"]]
                 self.bodies.append(Body(Path(obstacle).stem, points, archive["surface_F"],
                                         np.zeros_like(points), (0.4, 0.65, 0.75), 0, dynamic=False))
+
+    @property
+    def iterations(self):
+        if self.iteration_override is not None:
+            return self.iteration_override
+        return AUTO_ITERATIONS.get(self.sphere_faces, 2)
+
+    @iterations.setter
+    def iterations(self, value):
+        self.iteration_override = value
 
     def _build_spheres(self, subdivisions):
         return [Solid(sphere_mesh(center, radius, subdivisions), f"Sphere {i + 1:02}",

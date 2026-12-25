@@ -26,6 +26,39 @@ def require_cuda():
     return cp
 
 
+@pytest.mark.parametrize("args, expected", [([], 12), (["--iterations", "7"], 7)])
+def test_viewer_iteration_selection(monkeypatch, args, expected):
+    import sys
+    from unittest.mock import Mock
+    from src.viewer import __main__ as entry
+
+    monkeypatch.setitem(sys.modules, "src.viewer.polyscope_backend", Mock())
+    monkeypatch.setattr(sys, "argv", ["viewer", "--sphere-faces", "1280", *args])
+    with patch.object(entry, "launch") as launch:
+        entry.main()
+    assert launch.call_args.args[0].iterations == expected
+
+
+def test_iteration_override_survives_rebuild_and_reset():
+    scene = VBDSimulation(single_sphere=True, iterations=None)
+    c = Controller(scene)
+    assert scene.iterations == 2
+    c.set_sphere_faces(320)
+    assert scene.iterations == 5
+    c.single_step()
+    scene.iterations = 7
+    assert c.frame == 1
+    c.set_sphere_faces(1280)
+    c.reset()
+    assert scene.iterations == 7
+    scene.iterations = None
+    assert scene.iterations == 12
+    c.set_sphere_faces(5120)
+    assert scene.iterations == 32
+    assert VBDSimulation(subdivisions=2).iterations == 2
+    assert VBDSimulation(subdivisions=2, iterations=3).iterations == 3
+
+
 def test_proxy_sampling_ignores_duplicate_and_degenerate_faces():
     vertices = np.array([[0., 0., 0.], [1., 0., 0.], [0., 1., 0.], [2., 0., 0.]])
     proxies = make_surface_proxies(vertices, np.array([[0, 1, 2], [2, 1, 0], [0, 1, 3]]))

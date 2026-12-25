@@ -23,7 +23,8 @@ def main():
                         help="sphere friction regularization speed")
     parser.add_argument("--mesh", help="role 1 mesh_data.npz (lifted if it intersects the floor)")
     parser.add_argument("--obstacle", help="static role 1 mesh archive with embedded SDF")
-    parser.add_argument("--iterations", type=int, default=2, help="VBD sweeps per step")
+    parser.add_argument("--iterations", type=int,
+                        help="fix VBD sweeps per step (default: automatic by sphere resolution)")
     args = parser.parse_args()
     if args.sphere_faces and (args.mesh or args.demo):
         parser.error("--sphere-faces requires built-in VBD spheres")
@@ -32,7 +33,7 @@ def main():
         args.batch_mode = "fused" if args.backend == "cuda" else "reference"
     if args.batch_mode != "reference" and args.backend != "cuda":
         parser.error("--batch-mode batch/fused requires --backend cuda")
-    if args.iterations < 1:
+    if args.iterations is not None and args.iterations < 1:
         parser.error("--iterations must be positive")
     if args.demo and (args.mesh or args.obstacle or args.backend != "cpu"):
         parser.error("--demo cannot load meshes or use CUDA")

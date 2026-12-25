@@ -16,8 +16,23 @@ class WindowTests(unittest.TestCase):
         from src.viewer.polyscope_backend import PolyscopeBackend
 
         combo = ui.Combo
+        slider, checkbox = ui.SliderInt, ui.Checkbox
         changes = {3: 1, 7: 0}
         seen = []
+        iterations = []
+
+        def adjust(label, value, *args):
+            result = slider(label, value, *args)
+            if label == "##iterations" and len(seen) == 5:
+                return True, 9
+            return result
+
+        def automatic(label, value):
+            result = checkbox(label, value)
+            if label == "自动" and len(seen) == 9:
+                return True, True
+            return result
+
         def choose(label, current, items):
             result = combo(label, current, items)
             if label == "##sphere_faces":
@@ -29,6 +44,7 @@ class WindowTests(unittest.TestCase):
         class Probe(PolyscopeBackend):
             def tick(self):
                 super().tick()
+                iterations.append(self.c.simulation.iterations)
                 if len(seen) in changes:
                     self.c.single_step()
                     self.sync()
@@ -36,9 +52,11 @@ class WindowTests(unittest.TestCase):
                         assert self.objects[f"body-{i}"] is body
                         assert self.meshes[i].n_faces() == len(body.faces)
 
-        with patch.object(ui, "Combo", choose):
-            Probe().run(Controller(VBDSimulation()), 11)
+        with (patch.object(ui, "Combo", choose), patch.object(ui, "SliderInt", adjust),
+              patch.object(ui, "Checkbox", automatic)):
+            Probe().run(Controller(VBDSimulation(iterations=None)), 11)
         self.assertEqual(seen[3:8], [1, 1, 1, 1, 0])
+        self.assertEqual(iterations[:9], [2, 2, 5, 5, 9, 9, 9, 9, 2])
 
     def test_list_scroll_does_not_zoom(self):
         from dataclasses import replace
