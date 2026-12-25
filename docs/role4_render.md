@@ -20,6 +20,8 @@ $blender = '.\build\blender-4.5.9-windows-x64\blender.exe'
 
 ### 挤压、回弹和触须试验
 
+独立动力学引导、触须碰撞和插值渲染的测试结果与复测命令见[方案二性能报告](role4_guides.md)。下方的 add_tentacles 仅用于法线跟随对照。
+
 三版共用大壶 NPZ、球半径、投放节奏和求解步长。原版 `teapot_large.json` 使用 firm（μ=480，λ=1920）。`teapot_soft.json` 使用 soft（35，140），用于观察过度压缩。`teapot_gel.json` 使用 gel（25，1100），降低剪切刚度并保留较大的体积惩罚。soft 和 gel 关闭了额外的渲染内收。横向对比直接使用原始 MDD。
 
 ```powershell
