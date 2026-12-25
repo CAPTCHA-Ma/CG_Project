@@ -8,7 +8,7 @@ import pytest
 
 from src.solver import VBD_Solver, StableNeoHookean
 from src.solver.batched import BatchLayout, BatchedCudaSolver
-from src.viewer.core import Grab
+from src.viewer.core import Controller, Grab
 from src.viewer.physics import Solid, StepMetrics, VBDSimulation, sphere_mesh
 
 
@@ -209,6 +209,40 @@ def test_many_steps_on_ground(gpu, mu):
         assert float(b.x[:, 1].min()) > -.06
         cp.testing.assert_allclose(a.x, b.x, atol=1e-3, rtol=0.)
         cp.testing.assert_allclose(a.v, b.v, atol=1e-2, rtol=0.)
+
+
+def test_resolution_rebuild_preserves_scene_settings():
+    scene = VBDSimulation()
+    c = Controller(scene)
+    selected = c.bodies[1]
+    selected.stiffness, selected.finish = "firm", "wax"
+    c.toggle_visibility(c.bodies[2])
+    c.toggle_interaction()
+    c.begin_grab(selected, selected.positions[0])
+    c.playing, c.frame, c.elapsed = True, 3, .01
+    c.set_sphere_faces(80)
+    assert c.playing and c.grab is not None
+    c.set_sphere_faces(320)
+    assert not c.playing and not c.frame and not c.elapsed and c.grab is None
+    assert c.selected is scene.solids[1] and c.selected is not selected
+    assert (c.selected.stiffness, c.selected.finish) == ("firm", "wax")
+    assert not c.bodies[2].visible
+    assert all(len(s.faces) == s.tet_count == 320 for s in scene.solids)
+    c.single_step()
+    assert all(np.isfinite(s.x).all() for s in scene.solids)
+    c.reset()
+    assert scene.sphere_faces == 320
+
+
+def test_cuda_rebuild_contact_cache(gpu):
+    scene = VBDSimulation(backend="cuda", batch_mode="fused")
+    c = Controller(scene)
+    for faces in (80, 320, 1280, 80):
+        c.set_sphere_faces(faces)
+        assert scene._device_scene is None
+        c.single_step()
+        assert scene._device_scene.solids == tuple(scene.solids)
+        assert all(len(s.faces) == faces and np.isfinite(s.positions).all() for s in scene.solids)
 
 
 def test_dense_contact_counts_and_trajectory(gpu):

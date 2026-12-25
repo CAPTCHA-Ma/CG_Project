@@ -26,6 +26,108 @@ def require_cuda():
     return cp
 
 
+@pytest.mark.parametrize("args, expected", [([], 12), (["--iterations", "7"], 7)])
+def test_viewer_iteration_selection(monkeypatch, args, expected):
+    import sys
+    from unittest.mock import Mock
+    from src.viewer import __main__ as entry
+
+    monkeypatch.setitem(sys.modules, "src.viewer.polyscope_backend", Mock())
+    monkeypatch.setattr(sys, "argv", ["viewer", "--sphere-faces", "1280", *args])
+    with patch.object(entry, "launch") as launch:
+        entry.main()
+    assert launch.call_args.args[0].iterations == expected
+    assert launch.call_args.args[0].substeps is None
+
+
+def test_substeps_use_relative_speed_and_preserve_frame_time():
+    scene = VBDSimulation(iterations=None, substeps=None)
+    a, b, _ = scene.solids
+    for s in scene.solids:
+        s.v[:, 0] = 25
+    assert scene._substep_count(None, None) == 1
+    b.v[:, 0] = 10
+    assert scene._substep_count(None, None) == 2
+    b.v[:, 0] = -25
+    assert scene._substep_count(None, None) == 4
+    scene.reset()
+    scene.substeps = 4
+    scene.iterations = 3
+    a.v[:, 0] = 2.
+    start = a.center.copy()
+    c = Controller(scene)
+    c.gravity = False
+    with patch.object(a.solver, "step", wraps=a.solver.step) as solve:
+        c.single_step()
+    assert c.frame == 1 and scene.last_substeps == solve.call_count == 4
+    for call in solve.call_args_list:
+        assert call.args[2] == scene.dt / 4 and call.kwargs["iterations"] == 3
+    np.testing.assert_allclose(a.center - start, [2 * scene.dt, 0., 0.], atol=1e-8)
+
+
+@pytest.mark.parametrize("level,speed", [(2, 12.), (3, 25.)])
+def test_adaptive_substeps_transfer_momentum_without_crossing(level, speed):
+    require_cuda()
+    scene = VBDSimulation(backend="cuda", batch_mode="fused", iterations=None,
+                          substeps=None, subdivisions=level, single_sphere=True)
+    a = scene.solids[0]
+    b = Solid(sphere_mesh((.93, 1.24, .08), .88, level), "B", (1, 0, 0), "standard", "cuda")
+    scene.solids.append(b)
+    scene.bodies.append(b)
+    a.v[:, 0] = speed
+    with patch.object(a, "sync", wraps=a.sync) as sync:
+        for _ in range(20):
+            scene.step((0., 0., 0.), None)
+            assert b.center[0] > a.center[0]
+        assert sync.call_count == 20
+    assert b.velocity[0] > .5 * speed
+    assert b.center[0] - a.center[0] > a.radius + b.radius
+
+
+def test_iteration_override_survives_rebuild_and_reset():
+    scene = VBDSimulation(single_sphere=True, iterations=None)
+    c = Controller(scene)
+    assert scene.iterations == 2
+    c.set_sphere_faces(320)
+    assert scene.iterations == 5
+    c.single_step()
+    scene.iterations = 7
+    assert c.frame == 1
+    c.set_sphere_faces(1280)
+    c.reset()
+    assert scene.iterations == 7
+    scene.iterations = None
+    assert scene.iterations == 12
+    with pytest.raises(ValueError, match="1280"):
+        VBDSimulation(subdivisions=4)
+    assert VBDSimulation(subdivisions=2).iterations == 2
+    assert VBDSimulation(subdivisions=2, iterations=3).iterations == 3
+
+
+@pytest.mark.parametrize("direction", [-1, 1])
+def test_drag_keeps_moving_center_after_local_deformation(direction):
+    scene = VBDSimulation(single_sphere=True, subdivisions=2)
+    c = Controller(scene)
+    c.toggle_interaction()
+    b = c.selected
+    k = b.positions[:, 0].argmin()
+    c.begin_grab(b, b.positions[k])
+    grab = c.grab
+    np.testing.assert_allclose(b.grab_forces(grab), 0, atol=1e-12)
+    grab.target[0] += direction * .1
+    # Moving only the grabbed vertex to the target should leave a net force.
+    b.x[b.surface[k]] = grab.target
+    accel = b.grab_forces(grab).sum(axis=0) / b.mass
+    assert 20 < direction * accel[0] < 30
+    grab.target[0] += direction * 10.
+    assert np.linalg.norm(b.grab_forces(grab).sum(axis=0)) <= 65 * b.mass + 1e-9
+    b.v[:, 0] = direction * 7.
+    np.testing.assert_allclose(b.grab_forces(grab), 0, atol=1e-10)
+    b.v[:, 0] = direction * 10.
+    assert direction * b.grab_forces(grab)[:, 0].sum() < 0
+    np.testing.assert_array_equal(b.v[:, 0], direction * 10.)
+
+
 def test_proxy_sampling_ignores_duplicate_and_degenerate_faces():
     vertices = np.array([[0., 0., 0.], [1., 0., 0.], [0., 1., 0.], [2., 0., 0.]])
     proxies = make_surface_proxies(vertices, np.array([[0, 1, 2], [2, 1, 0], [0, 1, 3]]))

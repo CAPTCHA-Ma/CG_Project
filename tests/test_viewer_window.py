@@ -9,6 +9,60 @@ from src.viewer.demo import Demo
 
 @unittest.skipUnless(os.environ.get("VIEWER_TEST_WINDOW") == "1", "requires a desktop")
 class WindowTests(unittest.TestCase):
+    def test_sphere_resolution_switch(self):
+        from unittest.mock import patch
+        import polyscope.imgui as ui
+        from src.viewer.physics import VBDSimulation
+        from src.viewer.polyscope_backend import PolyscopeBackend
+
+        combo = ui.Combo
+        slider, checkbox = ui.SliderInt, ui.Checkbox
+        changes = {3: 1, 7: 0}
+        seen = []
+        iterations = []
+        substeps = []
+
+        def adjust(label, value, *args):
+            result = slider(label, value, *args)
+            if label == "##iterations" and len(seen) == 5:
+                return True, 9
+            return result
+
+        def automatic(label, value):
+            result = checkbox(label, value)
+            if label == "自动" and len(seen) == 9:
+                return True, True
+            return result
+
+        def choose(label, current, items):
+            result = combo(label, current, items)
+            if label == "##substeps" and len(seen) in (4, 8):
+                return True, 2 if len(seen) == 4 else 0
+            if label == "##sphere_faces":
+                seen.append(current)
+                if len(seen) in changes:
+                    return True, changes[len(seen)]
+            return result
+
+        class Probe(PolyscopeBackend):
+            def tick(self):
+                super().tick()
+                iterations.append(self.c.simulation.iterations)
+                substeps.append(self.c.simulation.substeps)
+                if len(seen) in changes:
+                    self.c.single_step()
+                    self.sync()
+                    for i, body in enumerate(self.c.bodies):
+                        assert self.objects[f"body-{i}"] is body
+                        assert self.meshes[i].n_faces() == len(body.faces)
+
+        with (patch.object(ui, "Combo", choose), patch.object(ui, "SliderInt", adjust),
+              patch.object(ui, "Checkbox", automatic)):
+            Probe().run(Controller(VBDSimulation(iterations=None, substeps=None)), 11)
+        self.assertEqual(seen[3:8], [1, 1, 1, 1, 0])
+        self.assertEqual(iterations[:9], [2, 2, 5, 5, 9, 9, 9, 9, 2])
+        self.assertEqual(substeps[3:8], [2, 2, 2, 2, None])
+
     def test_list_scroll_does_not_zoom(self):
         from dataclasses import replace
         import polyscope.imgui as ui

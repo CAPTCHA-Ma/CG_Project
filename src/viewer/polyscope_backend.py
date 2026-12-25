@@ -41,7 +41,8 @@ class PolyscopeBackend:
             ps.set_shadow_darkness(0.26)
             ps.set_shadow_blur_iters(6)
             ps.set_vertical_fov_degrees(self.camera.fov)
-            self.register()
+            self.register_bodies()
+            self.register_guides()
             self.panel.focus()
             self.sync()
             ps.set_user_callback(self.tick)
@@ -49,7 +50,7 @@ class PolyscopeBackend:
         finally:
             ps.shutdown()
 
-    def register(self):
+    def register_bodies(self):
         self.objects = {}
         self.meshes = []
         self.settings = {}
@@ -67,6 +68,8 @@ class PolyscopeBackend:
                     enabled=b.visible,
                 )
             )
+
+    def register_guides(self):
         # Reference geometry must not change the scene's length scale or framing.
         ps.set_automatically_compute_scene_extents(False)
         self.guides = {}
@@ -110,7 +113,13 @@ class PolyscopeBackend:
         if min(io.DisplaySize) <= 0:
             return
         self.camera.size = io.DisplaySize
+        before = getattr(self.c.simulation, "sphere_faces", None)
         self.panel.draw()
+        if before != getattr(self.c.simulation, "sphere_faces", None):
+            self.gesture = None
+            for key in self.objects:
+                ps.remove_surface_mesh(key)
+            self.register_bodies()
         if not io.WantTextInput and not ui.IsPopupOpen("", ui.ImGuiPopupFlags_AnyPopup):
             self.keys()
         self.mouse(io)
