@@ -38,6 +38,8 @@ GROUND_MU = 0.32
 GROUND_EPS = 0.15
 AUTO_ITERATIONS = {80: 2, 320: 5, 1280: 12}
 LOCAL_GRAB_SHARE = 0.2
+GRAB_SPEED = 7.0
+GRAB_ACCEL = 65.0
 PROXY_RADIUS = 0.32
 PROXY_INSET = 0.25
 
@@ -173,8 +175,11 @@ class Solid(Body):
             grab.center_offset = self.x[i] - center
 
         def spring(error, speed):
-            accel = 300 * error - 24 * speed
-            return accel * xp.minimum(1.0, 65 / xp.maximum(xp.linalg.norm(accel), 1e-8))
+            # Limit only the velocity requested by the mouse, never the state.
+            desired = (300 / 24) * error
+            desired *= xp.minimum(1.0, GRAB_SPEED / xp.maximum(xp.linalg.norm(desired), 1e-8))
+            accel = 24 * (desired - speed)
+            return accel * xp.minimum(1.0, GRAB_ACCEL / xp.maximum(xp.linalg.norm(accel), 1e-8))
 
         bulk = mass * spring(target - grab.center_offset - center, velocity)
         r2 = xp.sum((self.rest - self.rest[i]) ** 2, axis=1)

@@ -76,6 +76,11 @@ def test_drag_keeps_moving_center_after_local_deformation(direction):
     assert 20 < direction * accel[0] < 30
     grab.target[0] += direction * 10.
     assert np.linalg.norm(b.grab_forces(grab).sum(axis=0)) <= 65 * b.mass + 1e-9
+    b.v[:, 0] = direction * 7.
+    np.testing.assert_allclose(b.grab_forces(grab), 0, atol=1e-10)
+    b.v[:, 0] = direction * 10.
+    assert direction * b.grab_forces(grab)[:, 0].sum() < 0
+    np.testing.assert_array_equal(b.v[:, 0], direction * 10.)
 
 
 def test_proxy_sampling_ignores_duplicate_and_degenerate_faces():
