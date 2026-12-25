@@ -45,6 +45,38 @@ def linear_color(hex_color):
     return tuple(convert(v) for v in bytes.fromhex(hex_color[1:]))
 
 
+def silicone(obj, info, base_faces):
+    """Bind colour to material coordinates so the gradient follows flexion."""
+    rings = 3 * base_faces
+    base = len(obj.data.vertices) - 4*rings
+    if base != 2 + base_faces//2:
+        raise ValueError("Unexpected integrated surface layout")
+    color = np.array(linear_color(info["color"]))
+    colors = np.empty((len(obj.data.vertices), 4), dtype="f")
+    colors[:, 3] = 1
+    colors[:base, :3] = color * (.39, .2, .38)
+    for i, (brightness, glow) in enumerate(((.60,0), (.93,0), (1.,.025), (1.,.20))):
+        colors[base+i*rings:base+(i+1)*rings, :3] = (
+            brightness * color * (1-glow) + glow*np.array([1., .66, .47]))
+    field = obj.data.color_attributes.new(name="Petal", type="FLOAT_COLOR", domain="POINT")
+    field.data.foreach_set("color", colors.ravel())
+    mat = bpy.data.materials.get("Satin silicone")
+    if mat is None:
+        mat = material("Satin silicone", (.88,.035,.18), .34, True)
+        tree = mat.node_tree
+        bsdf = tree.nodes.get("Principled BSDF")
+        bsdf.inputs["Subsurface Scale"].default_value = .038
+        bsdf.inputs["Subsurface Weight"].default_value = .23
+        bsdf.inputs["Transmission Weight"].default_value = .035
+        bsdf.inputs["Coat Weight"].default_value = .20
+        bsdf.inputs["Coat Roughness"].default_value = .21
+        gradient = tree.nodes.new("ShaderNodeVertexColor")
+        gradient.layer_name = "Petal"
+        gradient.location = (-530, 320)
+        tree.links.new(gradient.outputs["Color"], bsdf.inputs["Base Color"])
+    obj.data.materials.append(mat)
+
+
 def read_mesh(root, info):
     # Our writer emits only v and f. Preserve the exact point order and winding.
     points, faces = [], []
@@ -74,7 +106,10 @@ def cached_sphere(root, info, shot):
     np.testing.assert_allclose(samples[0], points, atol=1e-6)
     obj = mesh_object(info["id"], points, faces)
     obj["VBD stiffness"] = info["stiffness"]
-    obj.data.materials.append(material(info["id"], linear_color(info["color"]), .22, True))
+    if shot["config"].get("tentacles"):
+        silicone(obj, info, shot["config"]["sphere_faces"])
+    else:
+        obj.data.materials.append(material(info["id"], linear_color(info["color"]), .22, True))
     cache = obj.modifiers.new("VBD | Surface motion", "MESH_CACHE")
     cache.cache_format = "MDD"
     cache.filepath = str(path)
@@ -99,6 +134,48 @@ def glass_teapot(root, info, scene):
     return pot
 
 
+def integrated_lighting(scene, scale):
+    """Narrow edge highlights and soft, tinted shadows through the glass."""
+    pot = bpy.data.objects["Glass teapot"]
+    pot.visible_shadow = True
+    tree = pot.active_material.node_tree
+    bsdf = tree.nodes.get("Principled BSDF")
+    bsdf.inputs["Roughness"].default_value = .028
+    bsdf.inputs["Base Color"].default_value = (.965, .995, 1., 1.)
+    ray = tree.nodes.new("ShaderNodeLightPath")
+    transparent = tree.nodes.new("ShaderNodeBsdfTransparent")
+    transparent.inputs[0].default_value = (.84, .91, .94, 1.)
+    mix = tree.nodes.new("ShaderNodeMixShader")
+    out = tree.nodes.get("Material Output")
+    ray.location, transparent.location, mix.location, out.location = (30,640),(30,410),(380,260),(640,260)
+    tree.links.new(ray.outputs["Is Shadow Ray"], mix.inputs[0])
+    tree.links.new(bsdf.outputs[0], mix.inputs[1])
+    tree.links.new(transparent.outputs[0], mix.inputs[2])
+    tree.links.new(mix.outputs[0], out.inputs["Surface"])
+    scene.world.color = (.13, .16, .23)
+    floor = bpy.data.objects["Infinity sweep"].active_material
+    base = floor.node_tree.nodes.get("Principled BSDF").inputs
+    base["Base Color"].default_value = (.235,.315,.425,1.)
+    base["Roughness"].default_value = .27
+    for name, loc, target, size, watts, tint in [
+        ("Key | softbox", (-5,-3,7), (0,0,1), (2.2,5), 920,(1.,.90,.82)),
+        ("Edge | ribbon", (1,4,6), (0,0,1.3), (6,.65), 1350,(.84,.92,1.)),
+        ("Fill | strip", (6,-1,3), (0,0,1.2), (.65,4.5), 390,(.77,.89,1.)),
+        ("Sweep | wash", (-1,3,4), (1,7,2), (6,4), 990,(.59,.79,1.)),
+        ("Left bounce", (-6.43,-3,3.35), (0,0,1.29), (1.11,4.71), 173,(1.,.86,.83)),
+    ]:
+        obj = bpy.data.objects.get(name)
+        if obj is None:
+            obj = bpy.data.objects.new(name, bpy.data.lights.new(name, "AREA"))
+            bpy.context.collection.objects.link(obj)
+            obj.data.specular_factor = 0.
+            obj.visible_glossy = False
+        obj.data.shape = "RECTANGLE"
+        obj.data.size, obj.data.size_y = size[0]*scale, size[1]*scale
+        obj.data.energy, obj.data.color = watts*scale**2, tint
+        aim(obj, Vector(loc)*scale, Vector(target)*scale)
+
+
 def teapot_cameras(scene, shot):
     scale = shot["static"][0]["scale"]
     starts = sorted({o["start_frame"] for o in shot["objects"]})
@@ -110,11 +187,24 @@ def teapot_cameras(scene, shot):
         bpy.context.collection.objects.link(cam)
         scene.camera = cam
         height = shot["bounds"][1][2]
-        for frame, angle, width, z in [
+        end_height = shot.get("end_height", 0)
+        keys = [
             (1, -.12, max(4.35 * scale, 2.35 * height), .48 * height),
             (starts[-1], .08, max(4.35 * scale, 2.35 * height), .48 * height),
-            (shot["frames"], .14, 3.95 * scale, .76 * scale),
-        ]:
+            (shot["frames"], .14, max(3.95 * scale, 2.35 * end_height),
+             max(.76 * scale, .48 * end_height)),
+        ]
+        if any("release_lift" in o for o in shot["objects"]):
+            # Begin pulling back before later elevated releases enter the frame.
+            specs = shot["config"]["spheres"]
+            initial = max(s["position"][1] + s["radius"] for s in specs)
+            higher = [o["start_frame"] for o, s in zip(shot["objects"], specs)
+                      if s["position"][1] + s["radius"] + o.get("release_lift", 0) > initial]
+            if higher and min(higher) > starts[1]:
+                width = max(4.35 * scale, 2.35 * initial)
+                keys[:1] = [(1, -.12, width, .48 * initial),
+                            (starts[starts.index(min(higher))-1], -.04, width, .48 * initial)]
+        for frame, angle, width, z in keys:
             d = width * camera.lens / camera.sensor_width
             aim(cam, (d*sin(angle), -d*cos(angle), z + .24*d), (0, 0, z))
             cam.keyframe_insert("location", frame=frame)
@@ -158,6 +248,8 @@ def verify(scene, objects):
             obj.evaluated_get(graph).data.vertices.foreach_get("co", actual.ravel())
             if not np.all(np.abs(actual - samples[frame - 1]) <= 2e-5):
                 raise ValueError(f"Cache mismatch on {obj.name} frame {frame}")
+        if frame % 100 == 0:
+            print(f"Checked {frame}/{scene.frame_end} frames", flush=True)
     print(f"Verified {len(objects)} meshes x {scene.frame_end} frames")
     scene.frame_set(1)
 
@@ -203,6 +295,8 @@ def studio(scene, shot):
         aim(obj, Vector(position) * scale, Vector(target) * scale)
 
     if shot.get("static"):
+        if shot["config"].get("tentacles"):
+            integrated_lighting(scene, scale)
         teapot_cameras(scene, shot)
         return
     camera = bpy.data.cameras.new("Drop | 62 mm")
@@ -283,6 +377,10 @@ def main():
     scene.view_settings.look = "AgX - Medium High Contrast"
     items = [cached_sphere(root, info, shot) for info in shot["objects"]]
     verify(scene, items)
+    if shot["config"].get("tentacles"):
+        shot["end_height"] = max(float(data[-1,:,2].max()) for _, data in items)
+    # Release large MDD mappings before Cycles builds its acceleration structures.
+    items = [(obj, None) for obj, _ in items]
     for (obj, _), info in zip(items, shot["objects"]):
         start = info.get("start_frame", 1)
         if start > 1:
@@ -291,7 +389,14 @@ def main():
                 obj.keyframe_insert("hide_render", frame=frame)
                 obj.keyframe_insert("hide_viewport", frame=frame)
         sub = obj.modifiers.new("Surface polish", "SUBSURF")
-        sub.levels, sub.render_levels = 1, 2
+        if shot["config"].get("tentacles"):
+            # Thousands of extraordinary vertices per mesh make OpenSubdiv's
+            # limit patches very expensive. Use finite Catmull-Clark steps.
+            sub.levels, sub.render_levels = 0, 1
+            sub.quality = 1
+            sub.use_limit_surface = False
+        else:
+            sub.levels, sub.render_levels = 1, 2
         inset = shot["config"].get("render_inset", 0)
         if inset > 0:
             # Compensate for penalty contact overlap after smoothing, leaving

@@ -1,8 +1,10 @@
 # VBD 到 Blender · 固定网格与 MDD
 
-## 大壶主镜头 · 216 球
+完整四面体触须球见[触须球实验](role4_integrated.md)。下文保留光滑球和法线跟随版本用于比较。
 
-参考 [VBD 论文图 11](https://graphics.cs.utah.edu/research/projects/vbd/vbd-siggraph2024.pdf#page=9) 与 [Gaia 场景脚本](https://github.com/AnkaChan/Gaia/blob/main/Simulator/VBDDynamics/ParameterGen/S05_SquishyBalls_Many_DropToTeapot_sequential.py) 的投放数量和排列。项目使用光滑果冻球，未模拟论文中的触须。[大壶配置](../configs/teapot_large.json) 保持球半径 0.82，将茶壶比例由 3 增至 7，内腔体积约为原来的 12.7 倍。按壶腹内径估算，横向可排约 7.6 个球径。原 18 球工程可独立使用。
+## 大壶光滑球对照 · 216 球
+
+参考 [VBD 论文图 11](https://graphics.cs.utah.edu/research/projects/vbd/vbd-siggraph2024.pdf#page=9) 与 [Gaia 场景脚本](https://github.com/AnkaChan/Gaia/blob/main/Simulator/VBDDynamics/ParameterGen/S05_SquishyBalls_Many_DropToTeapot_sequential.py) 的投放数量和排列。此对照使用光滑果冻球。[大壶配置](../configs/teapot_large.json) 保持球半径 0.82，将茶壶比例由 3 增至 7，内腔体积约为原来的 12.7 倍。按壶腹内径估算，横向可排约 7.6 个球径。原 18 球工程可独立使用。
 
 从仓库根目录执行。首次烘焙前生成一次大壶碰撞资产。若已合入模型，省略第一条命令的 `--ref origin/dev-role1-preprocess`。重新烘焙时复用 NPZ，并指定新的输出目录。
 
@@ -20,7 +22,7 @@ $blender = '.\build\blender-4.5.9-windows-x64\blender.exe'
 
 ### 挤压、回弹和触须试验
 
-独立动力学引导、触须碰撞和插值渲染的测试结果与复测命令见[方案二性能报告](role4_guides.md)。下方的 add_tentacles 仅用于法线跟随对照。
+下方的 add_tentacles 仅用于法线跟随对照。
 
 三版共用大壶 NPZ、球半径、投放节奏和求解步长。原版 `teapot_large.json` 使用 firm（μ=480，λ=1920）。`teapot_soft.json` 使用 soft（35，140），用于观察过度压缩。`teapot_gel.json` 使用 gel（25，1100），降低剪切刚度并保留较大的体积惩罚。soft 和 gel 关闭了额外的渲染内收。横向对比直接使用原始 MDD。
 

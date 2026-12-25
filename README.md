@@ -1,6 +1,6 @@
 # VBD 弹性体仿真与渲染项目（CG_Project）
 
-玻璃茶壶主镜头按 24 层投放 216 颗软球，另有 18 球与三球对照场景。固定 OBJ + MDD 导出、建场和 Blender 后台渲染见[制片指南](docs/role4_render.md)。
+玻璃茶壶主镜头分 24 批投放 216 颗软球。每颗球的 320 根触须和球芯共享四面体网格，由 VBD 联合求解。见[触须球实验与复现命令](docs/role4_integrated.md)及[光滑球与 Blender 制片指南](docs/role4_render.md)。
 
 ## 项目简介
 
@@ -50,7 +50,7 @@ CG_Project/
 │   └── processed/      # 预处理生成的四面体网格数据（.npz）与 3D SDF 体素场（默认忽略大文件）
 ├── configs/            # 仿真场景、物理材质参数及实验配置文件
 ├── docs/               # 技术文档、公式推导笔记与实验记录
-├── outputs/            # 仿真导出的表面 .obj 序列、性能日志与渲染成片（默认忽略大文件）
+├── outputs/            # 固定 OBJ、MDD 缓存、性能日志与成片（默认忽略大文件）
 ├── render/
 │   └── blender/        # Blender 工程文件、材质节点设置、灯光与导入渲染脚本
 ├── scripts/            # 预处理、批量仿真、对比基准与序列导出入口脚本
@@ -58,7 +58,7 @@ CG_Project/
 │   ├── baselines/      # 显式积分与 XPBD 等对照基准求解器实现
 │   ├── collision/      # 空间哈希网格、代理球碰撞检测、SDF 碰撞与库仑摩擦势能模块
 │   ├── geometry/       # 四面体网格预处理、图着色批次生成与 3D SDF 构建/查询模块
-│   ├── io/             # 网格读写与表面三角形 .obj 序列高效导出工具
+│   ├── io/             # 表面顶点 MDD 动画缓存导出
 │   ├── solver/         # VBD 主求解循环、Stable Neo-Hookean 本构模型、阻尼与 SPD 修正
 │   └── viewer/         # 实时交互调试与可视化预览窗口
 ├── tests/              # 单元测试（有限差分梯度/Hessian 校验、SDF 查询与碰撞测试等）
@@ -79,7 +79,7 @@ src/geometry (四面体化 / 图着色 / 3D SDF 生成) ──▶ assets/process
                                                         ▼
 src/solver + src/collision (VBD 弹性求解与多体碰撞/摩擦)
     ├──▶ src/viewer (实时交互调试与施力预览)
-    └──▶ src/io (表面网格 .obj 序列导出) ──▶ outputs/ ──▶ render/blender (离线材质与动画渲染)
+    └──▶ src/io (固定 OBJ + MDD) ──▶ outputs/ ──▶ render/blender (离线材质与动画渲染)
 ```
 
 ---

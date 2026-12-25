@@ -18,7 +18,8 @@ def mdd_writer(path, frames, vertices, fps):
     """Stream complete frames, keeping only one surface in memory."""
     if min(frames, vertices, fps) <= 0:
         raise ValueError("MDD dimensions and frame rate must be positive")
-    with open(path, "wb") as stream:
+    # Coalesce writes when many simultaneous caches share a mechanical drive.
+    with open(path, "wb", buffering=1024*1024) as stream:
         stream.write(struct.pack(">ii", frames, vertices))
         stream.write((np.arange(frames) / fps).astype(">f4").tobytes())
         count = 0
