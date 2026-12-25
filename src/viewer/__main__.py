@@ -12,6 +12,8 @@ def main():
     parser = argparse.ArgumentParser(description="Interactive VBD soft-body viewer")
     parser.add_argument("--demo", action="store_true", help="run the old shape-matching demo")
     parser.add_argument("--backend", choices=("cpu", "cuda"), default="cpu")
+    parser.add_argument("--batch-mode", choices=("reference", "batch", "fused"),
+                        help="CUDA multi-body solve: individual, merged, or merged with fused contacts (default)")
     parser.add_argument("--proxy-model", choices=("adaptive", "legacy"), default="adaptive")
     parser.add_argument("--sphere-friction", type=float, default=0.,
                         help="inter-body Coulomb coefficient (default: frictionless)")
@@ -21,6 +23,10 @@ def main():
     parser.add_argument("--obstacle", help="static role 1 mesh archive with embedded SDF")
     parser.add_argument("--iterations", type=int, default=2, help="VBD sweeps per step")
     args = parser.parse_args()
+    if args.batch_mode is None:
+        args.batch_mode = "fused" if args.backend == "cuda" else "reference"
+    if args.batch_mode != "reference" and args.backend != "cuda":
+        parser.error("--batch-mode batch/fused requires --backend cuda")
     if args.iterations < 1:
         parser.error("--iterations must be positive")
     if args.demo and (args.mesh or args.obstacle or args.backend != "cpu"):
@@ -35,7 +41,8 @@ def main():
 
         simulation = VBDSimulation(args.mesh, backend=args.backend, iterations=args.iterations,
                                    obstacle=args.obstacle, proxy_model=args.proxy_model,
-                                   sphere_friction=args.sphere_friction, sphere_eps=args.sphere_eps)
+                                   sphere_friction=args.sphere_friction, sphere_eps=args.sphere_eps,
+                                   batch_mode=args.batch_mode)
     launch(simulation, PolyscopeBackend())
 
 

@@ -82,11 +82,11 @@ class DeviceGrid:
             self.buffer = cp.empty((max(size, 2*len(self.buffer)), 2), dtype=cp.int32)
 
 
-def device_csr(pairs, vertices, n_vertices):
+def device_csr(pairs, vertices, n_vertices, *, measure_degree=True):
     """Expand unordered pairs into two directed rows, grouped by physical vertex."""
     both = cp.concatenate((pairs, pairs[:, ::-1]))
     rows = vertices[both[:, 0]]
     order = cp.argsort(rows)
     indptr = cp.searchsorted(rows[order], cp.arange(n_vertices+1, dtype=cp.int32)).astype(cp.int32)
     return dict(indptr=indptr, self_proxy=both[order, 0], other_proxy=both[order, 1],
-                max_deg=int(cp.diff(indptr).max().get()) if len(pairs) else 0)
+                max_deg=int(cp.diff(indptr).max().get()) if measure_degree and len(pairs) else 0)

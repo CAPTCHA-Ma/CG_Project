@@ -140,7 +140,11 @@ def plane_contact(i, positions, previous_positions, dt):
 
 每步使用惯性预测作为目标能量项，也优先以预测位置作为迭代初值。若预测位置触发翻转保护，迭代从步首位置开始。Rayleigh 刚度比例阻尼采用步首单元刚度的半正定近似，通过 `F - F_start` 计算变形增量，使整体平移不受阻尼影响。局部方程在求解前对称化并抬高过小的特征值。翻转保护另外限制位移，使初始高于 `min_j` 的四面体在更新中保持 `J ≥ min_j`，其余四面体的 `J` 不会因受保护的更新而下降。`min_j=None` 可关闭该保护，用于试验原论文的极端初始化场景。
 
-当前 CUDA 计时范围是角色 2 求解器。角色 3 的茶壶 SDF 和多体碰撞，以及角色 4 的 Polyscope 绘制，需要接入最终场景后一起测量帧率。
+## 多软体 CUDA 求解
+
+从 `src.solver` 导入 `BatchedCudaSolver`，传入同一设备、相同精度的 CUDA 求解器列表。按同一顺序拼接位置、速度和可选外力。对物体 i，`starts[i]:starts[i+1]` 是它在全局状态中的顶点区间，四面体区间由 `tet_starts` 给出。求解时使用各自的材质与固定点，碰撞回调接收全局编号。各物体须共享阻尼、翻转阈值与正定修正阈值。
+
+窗口选项、数值容限、GPU 场景耗时和显存实测见 [多软体求解与碰撞优化](role2_batch.md)。整步计时不含 Polyscope 绘制。
 
 - [Vertex Block Descent](https://graphics.cs.utah.edu/research/projects/vbd/vbd-siggraph2024.pdf)
 - [Stable Neo-Hookean Flesh Simulation](https://www.tkim.graphics/NEO/StableNeoHookean2018.pdf)

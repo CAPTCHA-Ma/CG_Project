@@ -18,7 +18,7 @@ class _DeviceBatch:
 
 
 class CudaSolver:
-    def __init__(self, solver, precision):
+    def __init__(self, solver, precision, *, batched=False):
         if precision not in ("float32", "float64"):
             raise ValueError("cuda_dtype must be 'float32' or 'float64'")
         try:
@@ -34,6 +34,13 @@ class CudaSolver:
         self.cp = cp
         self.device = cp.cuda.Device()
         self.real = np.dtype(precision).type
+        self.batched = batched
+        if batched:
+            self._vertex_owner = cp.asarray(solver.vertex_owner)
+            self._tet_owner = cp.asarray(solver.tet_owner)
+            self._materials = None
+            self._work = cp.empty((3, len(solver._tets), 3, 3), dtype=self.real)
+            self._restore = cp.empty(len(solver.solvers), dtype=cp.int32)
         code = Path(__file__).with_name("vbd_kernels.cu").read_text(encoding="utf-8")
         options = ["--std=c++11", f"-DVBD_MIN_NORMAL={np.finfo(self.real).tiny:.17e}"]
         if precision == "float64":
@@ -93,17 +100,28 @@ class CudaSolver:
         predicted = previous + real(dt) * speed + real(dt**2) * acceleration
         x = cp.where(self._fixed, previous, predicted)
         tet_count = len(self._tets)
-        previous_f = cp.empty((tet_count, 3, 3), dtype=real)
-        previous_cof = cp.empty_like(previous_f)
-        f = cp.empty_like(previous_f)
-        restore = cp.zeros(1, dtype=cp.int32)
+        if self.batched:
+            previous_f, previous_cof, f = self._work
+            restore = self._restore
+            restore.fill(0)
+        else:
+            previous_f = cp.empty((tet_count, 3, 3), dtype=real)
+            previous_cof = cp.empty_like(previous_f)
+            f = cp.empty_like(previous_f)
+            restore = cp.zeros(1, dtype=cp.int32)
         min_j = real(solver.min_j or 0)
         self._launch(self._initialize, tet_count, self._tets, self._dm_inv, previous,
-                     x, min_j, previous_f, previous_cof, f, restore)
+                     x, min_j, previous_f, previous_cof, f, restore,
+                     self._tet_owner if self.batched else np.uint64(0))
         if min_j > 0:
             # The validity decision stays on the GPU, including the restore.
-            x = cp.where(restore, previous, x)
-            f = cp.where(restore, previous_f, f)
+            if self.batched:
+                mask = restore.astype(cp.bool_)
+                cp.copyto(x, previous, where=mask[self._vertex_owner, None])
+                cp.copyto(f, previous_f, where=mask[self._tet_owner, None, None])
+            else:
+                x = cp.where(restore, previous, x)
+                f = cp.where(restore, previous_f, f)
 
         # A caller may reuse the same positions buffer across physical steps.
         prepare = getattr(device_contact, "prepare_step", None)
@@ -115,7 +133,17 @@ class CudaSolver:
             previous_host = cp.asnumpy(previous)
             previous_host.flags.writeable = False
         has_contact = np.int32(host_contacts or device_contact is not None)
-        scalars = (real(1 / dt**2), real(solver.material.mu), real(solver.material.lambda_),
+        if self.batched:
+            materials = tuple(s.material for s in solver.solvers)
+            if materials != self._materials:
+                self._params = cp.asarray([(m.mu, m.lambda_) for m in materials], dtype=real)
+                self._materials = materials
+            params = (self._vertex_owner, self._params)
+            material = materials[0]
+        else:
+            params = (np.uint64(0), np.uint64(0))
+            material = solver.material
+        scalars = (real(1 / dt**2), real(material.mu), real(material.lambda_),
                    real(solver.damping / dt), min_j, real(solver.spd_relative_floor))
         for _ in range(iterations):
             for batch in self._batches:
@@ -141,7 +169,7 @@ class CudaSolver:
                     hessian = hessian + contact_hessian if host_contacts else contact_hessian
                 self._launch(self._relax, count, batch.vertices, batch.offsets, batch.elements,
                              batch.gradients, self._volumes, self._masses, predicted, previous_f,
-                             previous_cof, force, hessian, has_contact, *scalars, x, f)
+                             previous_cof, force, hessian, has_contact, *scalars, x, f, *params)
 
         velocity = (x - previous) / real(dt)
         valid_inputs = (cp.isfinite(predicted).all() & cp.isfinite(speed).all())

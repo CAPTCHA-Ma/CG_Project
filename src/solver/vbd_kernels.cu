@@ -48,7 +48,7 @@ __device__ void deformation(const Real *x, const int *vertices, const Real *dm_i
 extern "C" __global__ void initialize_tets(
     int count, const int *tets, const Real *dm_inv, const Real *x_previous,
     const Real *x, Real min_j, Real *previous_f, Real *previous_cof,
-    Real *f, int *restore
+    Real *f, int *restore, const int *tet_owner
 ) {
     int elem = blockIdx.x * blockDim.x + threadIdx.x;
     if (elem >= count) return;
@@ -62,7 +62,7 @@ extern "C" __global__ void initialize_tets(
         Real current_cof[9];
         cofactor(current, current_cof);
         if (det(current, current_cof) < fmin(det(old, old_cof), min_j))
-            atomicExch(restore, 1);
+            atomicExch(restore + (tet_owner ? tet_owner[elem] : 0), 1);
     }
 }
 
@@ -143,11 +143,17 @@ extern "C" __global__ void relax_color(
     const Real *predicted, const Real *previous_f, const Real *previous_cof,
     const Real *forces, const Real *contact_hessians, int has_contact,
     Real inv_dt2, Real mu, Real lambda, Real damping_rate, Real min_j,
-    Real relative_floor, Real *x, Real *f
+    Real relative_floor, Real *x, Real *f, const int *vertex_owner, const Real *materials
 ) {
     int row = blockIdx.x * blockDim.x + threadIdx.x;
     if (row >= count) return;
     int vertex = vertices[row];
+    // All tetrahedra incident to this vertex belong to the same solid.
+    if (vertex_owner) {
+        int body = vertex_owner[vertex];
+        mu = materials[2 * body];
+        lambda = materials[2 * body + 1];
+    }
     Real inertia = masses[vertex] * inv_dt2;
     Real g[3];
     Real h[9] = {inertia, 0, 0, 0, inertia, 0, 0, 0, inertia};
