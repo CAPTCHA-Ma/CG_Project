@@ -59,6 +59,25 @@ def test_iteration_override_survives_rebuild_and_reset():
     assert VBDSimulation(subdivisions=2, iterations=3).iterations == 3
 
 
+@pytest.mark.parametrize("direction", [-1, 1])
+def test_drag_keeps_moving_center_after_local_deformation(direction):
+    scene = VBDSimulation(single_sphere=True, subdivisions=2)
+    c = Controller(scene)
+    c.toggle_interaction()
+    b = c.selected
+    k = b.positions[:, 0].argmin()
+    c.begin_grab(b, b.positions[k])
+    grab = c.grab
+    np.testing.assert_allclose(b.grab_forces(grab), 0, atol=1e-12)
+    grab.target[0] += direction * .1
+    # Moving only the grabbed vertex to the target should leave a net force.
+    b.x[b.surface[k]] = grab.target
+    accel = b.grab_forces(grab).sum(axis=0) / b.mass
+    assert 20 < direction * accel[0] < 30
+    grab.target[0] += direction * 10.
+    assert np.linalg.norm(b.grab_forces(grab).sum(axis=0)) <= 65 * b.mass + 1e-9
+
+
 def test_proxy_sampling_ignores_duplicate_and_degenerate_faces():
     vertices = np.array([[0., 0., 0.], [1., 0., 0.], [0., 1., 0.], [2., 0., 0.]])
     proxies = make_surface_proxies(vertices, np.array([[0, 1, 2], [2, 1, 0], [0, 1, 3]]))

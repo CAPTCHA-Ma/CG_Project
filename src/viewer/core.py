@@ -37,6 +37,8 @@ class Grab:
     body: Body
     vertex: int
     target: np.ndarray
+    # Initialized on the simulation device at the start of each drag.
+    center_offset: object | None = None
 
 
 class Simulation(Protocol):

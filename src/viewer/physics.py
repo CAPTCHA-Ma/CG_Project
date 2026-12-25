@@ -37,6 +37,7 @@ GROUND_K = 1800.0
 GROUND_MU = 0.32
 GROUND_EPS = 0.15
 AUTO_ITERATIONS = {80: 2, 320: 5, 1280: 12, 5120: 32}
+LOCAL_GRAB_SHARE = 0.2
 PROXY_RADIUS = 0.32
 PROXY_INSET = 0.25
 
@@ -162,12 +163,25 @@ class Solid(Body):
     def grab_forces(self, grab: Grab):
         xp = self.xp
         i = self.host_surface[grab.vertex]
+        target = xp.asarray(grab.target)
+        # Use live state even when display readback is disabled. A dent at the
+        # picked vertex must not cancel the spring moving the whole body.
+        mass = self.masses[:, None]
+        center = (mass * self.x).sum(axis=0) / self.mass
+        velocity = (mass * self.v).sum(axis=0) / self.mass
+        if grab.center_offset is None:
+            grab.center_offset = self.x[i] - center
+
+        def spring(error, speed):
+            accel = 300 * error - 24 * speed
+            return accel * xp.minimum(1.0, 65 / xp.maximum(xp.linalg.norm(accel), 1e-8))
+
+        bulk = mass * spring(target - grab.center_offset - center, velocity)
         r2 = xp.sum((self.rest - self.rest[i]) ** 2, axis=1)
-        weights = self.masses * (0.05 + xp.exp(-r2 / (0.45 * self.radius) ** 2))
+        weights = self.masses * xp.exp(-r2 / (0.55 * self.radius) ** 2)
         weights /= weights.sum()
-        accel = 300 * (xp.asarray(grab.target) - self.x[i]) - 24 * (weights[:, None] * self.v).sum(axis=0)
-        accel *= xp.minimum(1.0, 65 / xp.maximum(xp.linalg.norm(accel), 1e-8))
-        return weights[:, None] * self.mass * accel
+        local = self.mass * weights[:, None] * spring(target - self.x[i], self.v[i])
+        return (1 - LOCAL_GRAB_SHARE) * bulk + LOCAL_GRAB_SHARE * local
 
     def advance(self, gravity, grab, dt, iterations, host_contact, device_contact, metrics=None,
                 *, ground_counts=None, sync_display=True, forces=None):
