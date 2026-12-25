@@ -5,6 +5,8 @@ from typing import Protocol
 
 import numpy as np
 
+SPHERE_LEVELS = {80: 1, 320: 2, 1280: 3, 5120: 4}
+
 
 @dataclass(eq=False)
 class Body:
@@ -88,6 +90,17 @@ class Controller:
 
     def reset(self):
         self.simulation.reset()
+        self._reset_playback()
+
+    def set_sphere_faces(self, faces):
+        if faces == self.simulation.sphere_faces:
+            return
+        index = self.bodies.index(self.selected) if self.selected is not None else None
+        self.simulation.rebuild_spheres(faces)
+        self.selected = self.bodies[index] if index is not None else None
+        self._reset_playback()
+
+    def _reset_playback(self):
         self.playing = False
         self.frame = 0
         self.elapsed = 0.0

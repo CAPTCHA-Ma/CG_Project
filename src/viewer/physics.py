@@ -25,7 +25,7 @@ from src.geometry import compute_rest_state, extract_boundary_surface, greedy_co
 from src.geometry.test_meshes import make_icosphere
 from src.solver import StableNeoHookean, VBD_Solver
 
-from .core import Body, Grab
+from .core import Body, Grab, SPHERE_LEVELS
 
 
 MATERIALS = {
@@ -461,6 +461,8 @@ class VBDSimulation:
         self.iterations = iterations
         self.label = f"VBD / {backend.upper()}"
         self.device_ground = None
+        self.backend = backend
+        self.sphere_faces = None
         self.solids = []
         if mesh is not None:
             with np.load(mesh, allow_pickle=False) as archive:
@@ -474,9 +476,9 @@ class VBDSimulation:
             ]
             if single_sphere:
                 spheres = spheres[:1]
-            for i, (center, radius, color, stiffness) in enumerate(spheres):
-                self.solids.append(Solid(sphere_mesh(center, radius, subdivisions), f"Sphere {i + 1:02}",
-                                         color, stiffness, backend, resident=self.device_spheres))
+            self._spheres = spheres
+            self.solids = self._build_spheres(subdivisions)
+            self.sphere_faces = len(self.solids[0].faces)
         self.bodies = list(self.solids)
         if backend == "cuda":
             self.device_ground = make_device_contact(
@@ -495,6 +497,22 @@ class VBDSimulation:
                 points = archive["vertices"][archive["surface_indices"]]
                 self.bodies.append(Body(Path(obstacle).stem, points, archive["surface_F"],
                                         np.zeros_like(points), (0.4, 0.65, 0.75), 0, dynamic=False))
+
+    def _build_spheres(self, subdivisions):
+        return [Solid(sphere_mesh(center, radius, subdivisions), f"Sphere {i + 1:02}",
+                      color, stiffness, self.backend, resident=self.device_spheres)
+                for i, (center, radius, color, stiffness) in enumerate(self._spheres)]
+
+    def rebuild_spheres(self, faces):
+        if self.sphere_faces is None or faces not in SPHERE_LEVELS:
+            raise ValueError("expected a supported built-in sphere resolution")
+        solids = self._build_spheres(SPHERE_LEVELS[faces])
+        for old, new in zip(self.solids, solids):
+            new.stiffness, new.finish, new.visible = old.stiffness, old.finish, old.visible
+        self._device_scene = None
+        self.bodies[:len(self.solids)] = solids
+        self.solids = solids
+        self.sphere_faces = faces
 
     def reset(self):
         for solid in self.solids:

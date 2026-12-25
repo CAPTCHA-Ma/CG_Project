@@ -9,6 +9,37 @@ from src.viewer.demo import Demo
 
 @unittest.skipUnless(os.environ.get("VIEWER_TEST_WINDOW") == "1", "requires a desktop")
 class WindowTests(unittest.TestCase):
+    def test_sphere_resolution_switch(self):
+        from unittest.mock import patch
+        import polyscope.imgui as ui
+        from src.viewer.physics import VBDSimulation
+        from src.viewer.polyscope_backend import PolyscopeBackend
+
+        combo = ui.Combo
+        changes = {3: 1, 7: 0}
+        seen = []
+        def choose(label, current, items):
+            result = combo(label, current, items)
+            if label == "##sphere_faces":
+                seen.append(current)
+                if len(seen) in changes:
+                    return True, changes[len(seen)]
+            return result
+
+        class Probe(PolyscopeBackend):
+            def tick(self):
+                super().tick()
+                if len(seen) in changes:
+                    self.c.single_step()
+                    self.sync()
+                    for i, body in enumerate(self.c.bodies):
+                        assert self.objects[f"body-{i}"] is body
+                        assert self.meshes[i].n_faces() == len(body.faces)
+
+        with patch.object(ui, "Combo", choose):
+            Probe().run(Controller(VBDSimulation()), 11)
+        self.assertEqual(seen[3:8], [1, 1, 1, 1, 0])
+
     def test_list_scroll_does_not_zoom(self):
         from dataclasses import replace
         import polyscope.imgui as ui

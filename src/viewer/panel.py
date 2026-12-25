@@ -6,6 +6,7 @@ from pathlib import Path
 import polyscope.imgui as ui
 
 from .icons import icon
+from .core import SPHERE_LEVELS
 
 
 def rgb(hex_color):
@@ -135,7 +136,10 @@ class Panel:
             details = 252 if body.dynamic else 197
             if body.tet_count is not None:
                 details += 26
-        panel_h = min(height - top - 16, 70 + len(c.bodies) * 38 + details)
+        faces = getattr(c.simulation, "sphere_faces", None)
+        resolution = faces in SPHERE_LEVELS
+        controls = 58 if resolution else 0
+        panel_h = min(height - top - 16, 70 + len(c.bodies) * 38 + details + controls)
         ui.SetNextWindowPos((16, top))
         ui.SetNextWindowSize((self.width, max(98, panel_h)) if self.open else (52, 52))
         ui.Begin("##scene", flags=FLAGS if not self.open else FLAGS & ~ui.ImGuiWindowFlags_NoScrollbar)
@@ -155,7 +159,7 @@ class Panel:
         label((right, y + 26), str(len(c.bodies)), MUTED, 17, 1)
         draw.AddLine((x + 14, y + 52), (right + 4, y + 52), BORDER)
         ui.SetCursorPos((10, 60))
-        list_h = max(76 if len(c.bodies) > 1 else 38, panel_h - details - 70)
+        list_h = max(76 if len(c.bodies) > 1 else 38, panel_h - details - controls - 70)
         ui.BeginChild("##objects", (0, list_h))
         # Keep the scrollbar's full range but only lay out visible rows.
         first = max(0, int(ui.GetScrollY() / 38) - 1)
@@ -201,6 +205,19 @@ class Panel:
             ui.SetCursorPosY(len(c.bodies) * 38 - 6)
             ui.Dummy((1, 1))
         ui.EndChild()
+        if resolution:
+            options = list(SPHERE_LEVELS)
+            label((x + 18, y + 81 + list_h), "每球面数", size=17)
+            ui.SetCursorPos((112, 66 + list_h))
+            ui.SetNextItemWidth(132)
+            changed, index = ui.Combo("##sphere_faces", options.index(faces),
+                                      [f"{n:,} 面" for n in options])
+            label((x + 18, y + 110 + list_h), "切换后暂停并重置所有球体", MUTED, 15)
+            if changed:
+                c.set_sphere_faces(options[index])
+                self.reveal = None
+                body = c.selected
+            list_h += 58
         if body:
             ui.SetCursorPos((10, 60 + list_h + 10))
             ui.Dummy((1, details - 10))
