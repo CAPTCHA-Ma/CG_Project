@@ -118,7 +118,8 @@ class DeviceScene:
             return [bind(0, self.shift)]
         return [bind(base, shift) for base, shift in zip(self.starts, offsets)]
 
-    def advance(self, scene, gravity, grab, forces, sphere, metrics, events):
+    def advance(self, scene, gravity, grab, forces, sphere, metrics, events,
+                dt, iterations, sync_display):
         """Solve a single global system and restore per-body views, including hidden solids."""
         if metrics is not None:
             start = perf_counter_ns()
@@ -133,8 +134,8 @@ class DeviceScene:
         contact = device_contacts(None if self.fused else scene.device_ground, sphere,
                                   scene.device_obstacle, ground_counts, events)
         x, v = self.batch.step(cp.vstack([s.x for s in self.solids]),
-                               cp.vstack([s.v for s in self.solids]), scene.dt,
-                               iterations=scene.iterations, gravity=gravity,
+                               cp.vstack([s.v for s in self.solids]), dt,
+                               iterations=iterations, gravity=gravity,
                                external_forces=external, device_contact=contact)
         if metrics is not None:
             metrics.solver_ns += perf_counter_ns() - start
@@ -145,4 +146,4 @@ class DeviceScene:
                 metrics.ground_contacts += int(total)
         for solid, base in zip(self.solids, self.starts):
             end = base + len(solid.x)
-            solid.finish_step(x[base:end], v[base:end], metrics, scene.sync_display)
+            solid.finish_step(x[base:end], v[base:end], metrics, sync_display)

@@ -1,6 +1,6 @@
 import argparse
 
-from .core import Backend, Controller, Simulation, SPHERE_LEVELS
+from .core import Backend, Controller, Simulation, SPHERE_LEVELS, SUBSTEPS
 from .demo import Demo
 
 
@@ -24,7 +24,9 @@ def main():
     parser.add_argument("--mesh", help="role 1 mesh_data.npz (lifted if it intersects the floor)")
     parser.add_argument("--obstacle", help="static role 1 mesh archive with embedded SDF")
     parser.add_argument("--iterations", type=int,
-                        help="fix VBD sweeps per step (default: automatic by sphere resolution)")
+                        help="fix VBD sweeps per substep (default: automatic)")
+    parser.add_argument("--substeps", type=int, choices=SUBSTEPS,
+                        help="fix collision substeps per frame (default: automatic)")
     args = parser.parse_args()
     if args.sphere_faces and (args.mesh or args.demo):
         parser.error("--sphere-faces requires built-in VBD spheres")
@@ -35,8 +37,8 @@ def main():
         parser.error("--batch-mode batch/fused requires --backend cuda")
     if args.iterations is not None and args.iterations < 1:
         parser.error("--iterations must be positive")
-    if args.demo and (args.mesh or args.obstacle or args.backend != "cpu"):
-        parser.error("--demo cannot load meshes or use CUDA")
+    if args.demo and (args.mesh or args.obstacle or args.backend != "cpu" or args.substeps):
+        parser.error("--demo cannot load meshes, set VBD substeps or use CUDA")
 
     from .polyscope_backend import PolyscopeBackend
 
@@ -46,7 +48,7 @@ def main():
         from .physics import VBDSimulation
 
         simulation = VBDSimulation(args.mesh, backend=args.backend, iterations=args.iterations,
-                                   subdivisions=SPHERE_LEVELS[faces],
+                                   subdivisions=SPHERE_LEVELS[faces], substeps=args.substeps,
                                    obstacle=args.obstacle, proxy_model=args.proxy_model,
                                    sphere_friction=args.sphere_friction, sphere_eps=args.sphere_eps,
                                    batch_mode=args.batch_mode)

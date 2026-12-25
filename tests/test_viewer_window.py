@@ -20,6 +20,7 @@ class WindowTests(unittest.TestCase):
         changes = {3: 1, 7: 0}
         seen = []
         iterations = []
+        substeps = []
 
         def adjust(label, value, *args):
             result = slider(label, value, *args)
@@ -35,6 +36,8 @@ class WindowTests(unittest.TestCase):
 
         def choose(label, current, items):
             result = combo(label, current, items)
+            if label == "##substeps" and len(seen) in (4, 8):
+                return True, 2 if len(seen) == 4 else 0
             if label == "##sphere_faces":
                 seen.append(current)
                 if len(seen) in changes:
@@ -45,6 +48,7 @@ class WindowTests(unittest.TestCase):
             def tick(self):
                 super().tick()
                 iterations.append(self.c.simulation.iterations)
+                substeps.append(self.c.simulation.substeps)
                 if len(seen) in changes:
                     self.c.single_step()
                     self.sync()
@@ -54,9 +58,10 @@ class WindowTests(unittest.TestCase):
 
         with (patch.object(ui, "Combo", choose), patch.object(ui, "SliderInt", adjust),
               patch.object(ui, "Checkbox", automatic)):
-            Probe().run(Controller(VBDSimulation(iterations=None)), 11)
+            Probe().run(Controller(VBDSimulation(iterations=None, substeps=None)), 11)
         self.assertEqual(seen[3:8], [1, 1, 1, 1, 0])
         self.assertEqual(iterations[:9], [2, 2, 5, 5, 9, 9, 9, 9, 2])
+        self.assertEqual(substeps[3:8], [2, 2, 2, 2, None])
 
     def test_list_scroll_does_not_zoom(self):
         from dataclasses import replace

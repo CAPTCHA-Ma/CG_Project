@@ -6,7 +6,7 @@ from pathlib import Path
 import polyscope.imgui as ui
 
 from .icons import icon
-from .core import SPHERE_LEVELS
+from .core import SPHERE_LEVELS, SUBSTEPS
 
 
 def rgb(hex_color):
@@ -139,7 +139,7 @@ class Panel:
         faces = getattr(c.simulation, "sphere_faces", None)
         resolution = faces in SPHERE_LEVELS
         has_iterations = hasattr(c.simulation, "iteration_override")
-        controls = (58 if resolution else 0) + (72 if has_iterations else 0)
+        controls = (58 if resolution else 0) + (112 if has_iterations else 0)
         panel_h = min(height - top - 16, 70 + len(c.bodies) * 38 + details + controls)
         ui.SetNextWindowPos((16, top))
         ui.SetNextWindowSize((self.width, max(98, panel_h)) if self.open else (52, 52))
@@ -221,6 +221,18 @@ class Panel:
             list_h += 58
         if has_iterations:
             sim = c.simulation
+            label((x + 18, y + 81 + list_h), "物理子步", size=17)
+            ui.SetCursorPos((112, 66 + list_h))
+            ui.SetNextItemWidth(132)
+            modes = (None, *SUBSTEPS)
+            changed, index = ui.Combo("##substeps", modes.index(sim.substeps),
+                                      [f"自动 · {sim.last_substeps} 步", *[f"{n} 步" for n in SUBSTEPS]])
+            if changed:
+                sim.substeps = modes[index]
+            if ui.BeginItemTooltip():
+                ui.TextUnformatted("自动模式根据相对速度细分时间步，减少高速穿透")
+                ui.EndTooltip()
+            list_h += 40
             label((x + 18, y + 81 + list_h), "VBD 迭代", size=17)
             if resolution:
                 ui.SetCursorPos((176, 67 + list_h))
@@ -233,7 +245,7 @@ class Panel:
             if changed:
                 sim.iterations = min(64, max(1, value))
             if ui.BeginItemTooltip():
-                ui.TextUnformatted("拖动以手动设定每步迭代次数，下一步生效")
+                ui.TextUnformatted("手动值为每个子步的轮数，自动模式会按子步数分配")
                 ui.EndTooltip()
             list_h += 72
         if body:

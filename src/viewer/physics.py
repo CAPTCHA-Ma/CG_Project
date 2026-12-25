@@ -25,7 +25,7 @@ from src.geometry import compute_rest_state, extract_boundary_surface, greedy_co
 from src.geometry.test_meshes import make_icosphere
 from src.solver import StableNeoHookean, VBD_Solver
 
-from .core import Body, Grab, SPHERE_LEVELS
+from .core import Body, Grab, SPHERE_LEVELS, SUBSTEPS
 
 
 MATERIALS = {
@@ -119,6 +119,7 @@ class Solid(Body):
         super().__init__(name, points, faces, np.zeros_like(points), color,
                          float(self.masses.sum()), stiffness, tet_count=len(mesh["tets"]))
         self.proxies = make_surface_proxies(points, faces)
+        self.proxy_diameter = 2 * float(self.proxies.radius.mean())
         self.xp = np
         self.fixed_mask = None
         self.host_surface = self.surface
@@ -461,7 +462,11 @@ class VBDSimulation:
     def __init__(self, mesh=None, *, backend="cpu", iterations=2, obstacle=None,
                  subdivisions=1, single_sphere=False, proxy_model="adaptive",
                  sphere_friction=0., sphere_eps=GROUND_EPS, host_spheres=False, sync_display=True,
-                 batch_mode="reference"):
+                 batch_mode="reference", substeps=1):
+        if substeps is not None and substeps not in SUBSTEPS:
+            raise ValueError("substeps must be 1, 2, 4 or None")
+        self.substeps = substeps
+        self.last_substeps = 1
         if not np.isfinite(sphere_friction) or sphere_friction < 0:
             raise ValueError("sphere_friction must be finite and nonnegative")
         if not np.isfinite(sphere_eps) or sphere_eps <= 0:
@@ -546,12 +551,40 @@ class VBDSimulation:
         self.bodies[:len(self.solids)] = solids
         self.solids = solids
         self.sphere_faces = faces
+        self.last_substeps = 1
 
     def reset(self):
+        self.last_substeps = 1
         for solid in self.solids:
             solid.reset()
 
+    def _substep_count(self, grab, metrics):
+        if self.substeps is not None:
+            return self.substeps
+        if len(self.solids) < 2:
+            return 1
+        # Component ranges bound relative speed, including local deformation.
+        # Common motion cancels out. Only one scalar crosses the device boundary.
+        xp = self.solids[0].xp
+        v = xp.concatenate([s.v for s in self.solids])
+        speed = xp.linalg.norm(v.max(axis=0) - v.min(axis=0))
+        if metrics is not None and xp is not np:
+            metrics.read(speed.nbytes)
+        travel = self.dt * (float(speed) + (GRAB_ACCEL * self.dt if grab else 0))
+        limit = 0.4 * min(s.proxy_diameter for s in self.solids)
+        return 1 if travel <= limit else 2 if travel <= 2 * limit else 4
+
     def step(self, gravity, grab, *, metrics=None):
+        count = self._substep_count(grab, metrics)
+        self.last_substeps = count
+        iterations = self.iterations
+        if self.iteration_override is None and count > 1:
+            iterations = max(2, (iterations + count - 1) // count)
+        for i in range(count):
+            self._substep(gravity, grab, metrics, self.dt / count, iterations,
+                          self.sync_display and i == count - 1)
+
+    def _substep(self, gravity, grab, metrics, dt, iterations, sync_display):
         batched = len(self.solids) > 1 and self.batch_mode != "reference"
         counts = [] if metrics is not None else None
         events = [] if metrics is not None else None
@@ -575,9 +608,9 @@ class VBDSimulation:
                 if (self._device_scene is None or self._device_scene.solids != tuple(self.solids)
                         or self._device_scene.settings != settings):
                     self._device_scene = DeviceScene(self.solids, *settings)
-                contacts = self._device_scene.prepare(self.dt, gravity, grab, forces, counts, metrics)
+                contacts = self._device_scene.prepare(dt, gravity, grab, forces, counts, metrics)
             else:
-                contacts = sphere_contacts(self.solids, self.dt, gravity, metrics,
+                contacts = sphere_contacts(self.solids, dt, gravity, metrics,
                                            proxy_model=self.proxy_model, friction=self.sphere_friction,
                                            eps=self.sphere_eps, counts=counts, grab=grab)
             if metrics is not None:
@@ -588,9 +621,11 @@ class VBDSimulation:
         else:
             contacts = [None]
         if batched:
-            self._device_scene.advance(self, gravity, grab, forces, contacts[0], metrics, events)
+            self._device_scene.advance(self, gravity, grab, forces, contacts[0], metrics, events,
+                                       dt, iterations, sync_display)
         else:
-            self._advance_individually(contacts, gravity, grab, forces, metrics, events)
+            self._advance_individually(contacts, gravity, grab, forces, metrics, events,
+                                       dt, iterations, sync_display)
         if events:
             import cupy as cp
             metrics.contact_ns += round(sum(cp.cuda.get_elapsed_time(a, b)
@@ -604,7 +639,8 @@ class VBDSimulation:
             else:
                 metrics.active_pairs += sum(counts)
 
-    def _advance_individually(self, contacts, gravity, grab, forces, metrics, events):
+    def _advance_individually(self, contacts, gravity, grab, forces, metrics, events,
+                              dt, iterations, sync_display):
         for solid, proxy in zip(self.solids, contacts):
             cuda = self.device_ground is not None
             sphere = proxy if self.device_spheres else None
@@ -619,6 +655,6 @@ class VBDSimulation:
             if sphere is not None or self.device_obstacle is not None:
                 ground_counts = [] if metrics is not None else None
                 device = device_contacts(device, sphere, self.device_obstacle, ground_counts, events)
-            solid.advance(gravity, grab, self.dt, self.iterations, host, device, metrics,
-                          ground_counts=ground_counts, sync_display=self.sync_display,
+            solid.advance(gravity, grab, dt, iterations, host, device, metrics,
+                          ground_counts=ground_counts, sync_display=sync_display,
                           forces=forces if grab and grab.body is solid else None)

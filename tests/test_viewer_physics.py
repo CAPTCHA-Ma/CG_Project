@@ -37,6 +37,51 @@ def test_viewer_iteration_selection(monkeypatch, args, expected):
     with patch.object(entry, "launch") as launch:
         entry.main()
     assert launch.call_args.args[0].iterations == expected
+    assert launch.call_args.args[0].substeps is None
+
+
+def test_substeps_use_relative_speed_and_preserve_frame_time():
+    scene = VBDSimulation(iterations=None, substeps=None)
+    a, b, _ = scene.solids
+    for s in scene.solids:
+        s.v[:, 0] = 25
+    assert scene._substep_count(None, None) == 1
+    b.v[:, 0] = 10
+    assert scene._substep_count(None, None) == 2
+    b.v[:, 0] = -25
+    assert scene._substep_count(None, None) == 4
+    scene.reset()
+    scene.substeps = 4
+    scene.iterations = 3
+    a.v[:, 0] = 2.
+    start = a.center.copy()
+    c = Controller(scene)
+    c.gravity = False
+    with patch.object(a.solver, "step", wraps=a.solver.step) as solve:
+        c.single_step()
+    assert c.frame == 1 and scene.last_substeps == solve.call_count == 4
+    for call in solve.call_args_list:
+        assert call.args[2] == scene.dt / 4 and call.kwargs["iterations"] == 3
+    np.testing.assert_allclose(a.center - start, [2 * scene.dt, 0., 0.], atol=1e-8)
+
+
+@pytest.mark.parametrize("level,speed", [(2, 12.), (3, 25.)])
+def test_adaptive_substeps_transfer_momentum_without_crossing(level, speed):
+    require_cuda()
+    scene = VBDSimulation(backend="cuda", batch_mode="fused", iterations=None,
+                          substeps=None, subdivisions=level, single_sphere=True)
+    a = scene.solids[0]
+    b = Solid(sphere_mesh((.93, 1.24, .08), .88, level), "B", (1, 0, 0), "standard", "cuda")
+    scene.solids.append(b)
+    scene.bodies.append(b)
+    a.v[:, 0] = speed
+    with patch.object(a, "sync", wraps=a.sync) as sync:
+        for _ in range(20):
+            scene.step((0., 0., 0.), None)
+            assert b.center[0] > a.center[0]
+        assert sync.call_count == 20
+    assert b.velocity[0] > .5 * speed
+    assert b.center[0] - a.center[0] > a.radius + b.radius
 
 
 def test_iteration_override_survives_rebuild_and_reset():
