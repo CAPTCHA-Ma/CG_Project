@@ -237,7 +237,7 @@ def test_resolution_rebuild_preserves_scene_settings():
 def test_cuda_rebuild_contact_cache(gpu):
     scene = VBDSimulation(backend="cuda", batch_mode="fused")
     c = Controller(scene)
-    for faces in (80, 320, 1280, 5120, 80):
+    for faces in (80, 320, 1280, 80):
         c.set_sphere_faces(faces)
         assert scene._device_scene is None
         c.single_step()

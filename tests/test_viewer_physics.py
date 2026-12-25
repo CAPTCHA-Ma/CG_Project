@@ -53,8 +53,8 @@ def test_iteration_override_survives_rebuild_and_reset():
     assert scene.iterations == 7
     scene.iterations = None
     assert scene.iterations == 12
-    c.set_sphere_faces(5120)
-    assert scene.iterations == 32
+    with pytest.raises(ValueError, match="1280"):
+        VBDSimulation(subdivisions=4)
     assert VBDSimulation(subdivisions=2).iterations == 2
     assert VBDSimulation(subdivisions=2, iterations=3).iterations == 3
 

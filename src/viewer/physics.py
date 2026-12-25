@@ -36,7 +36,7 @@ MATERIALS = {
 GROUND_K = 1800.0
 GROUND_MU = 0.32
 GROUND_EPS = 0.15
-AUTO_ITERATIONS = {80: 2, 320: 5, 1280: 12, 5120: 32}
+AUTO_ITERATIONS = {80: 2, 320: 5, 1280: 12}
 LOCAL_GRAB_SHARE = 0.2
 PROXY_RADIUS = 0.32
 PROXY_INSET = 0.25
@@ -525,6 +525,8 @@ class VBDSimulation:
         self.iteration_override = value
 
     def _build_spheres(self, subdivisions):
+        if subdivisions > max(SPHERE_LEVELS.values()):
+            raise ValueError("built-in viewer spheres support at most 1280 faces")
         return [Solid(sphere_mesh(center, radius, subdivisions), f"Sphere {i + 1:02}",
                       color, stiffness, self.backend, resident=self.device_spheres)
                 for i, (center, radius, color, stiffness) in enumerate(self._spheres)]

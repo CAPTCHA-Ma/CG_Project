@@ -5,7 +5,7 @@ from typing import Protocol
 
 import numpy as np
 
-SPHERE_LEVELS = {80: 1, 320: 2, 1280: 3, 5120: 4}
+SPHERE_LEVELS = {80: 1, 320: 2, 1280: 3}
 
 
 @dataclass(eq=False)
