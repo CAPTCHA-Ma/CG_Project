@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 from scripts.prepare_teapot import prepare
+from scripts.measure_pour import shape_metrics
 from scripts.simulate_scene import bake, expand_pour, make_scene
 from src.geometry.io_mesh import load_surface_mesh, save_obj
 from src.geometry.test_meshes import make_box
@@ -109,3 +110,25 @@ def test_large_pour():
     cfg["pour"]["spacing"] = 1.
     with pytest.raises(ValueError, match="pour"):
         expand_pour(cfg)
+
+
+def test_volume_preserving_compression():
+    vertices, faces = make_box()
+    compressed = vertices * [2., 1., .5] + [3., -1., 8.]
+    metrics = shape_metrics(np.stack([vertices, compressed]), faces)
+    np.testing.assert_allclose(metrics[1], [8., .5, 1.5, 1.])
+
+
+@pytest.mark.parametrize("name", ["soft", "gel"])
+def test_material_comparison_preserves_release_schedule(name):
+    folder = Path(__file__).parents[1] / "configs"
+    reference = json.loads((folder / "teapot_large.json").read_text())
+    cfg = json.loads((folder / f"teapot_{name}.json").read_text())
+    reference["pour"]["stiffness"] = name
+    reference["render_inset"] = 0.
+    if name == "gel":
+        reference["glass_clearance"] = .075
+    assert cfg == reference
+    mini = small_shot()
+    mini["spheres"][0]["stiffness"] = name
+    assert make_scene(mini, "cpu").solids[0].stiffness == name

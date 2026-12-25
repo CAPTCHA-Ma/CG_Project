@@ -96,6 +96,7 @@ def glass_teapot(root, info, scene):
     pot.visible_shadow = False
     scene.cycles.max_bounces = 16
     scene.cycles.transmission_bounces = 12
+    return pot
 
 
 def teapot_cameras(scene, shot):
@@ -300,7 +301,15 @@ def main():
             gap.mid_level = 0
             gap.strength = -inset
     for info in shot.get("static", []):
-        glass_teapot(root, info, scene)
+        pot = glass_teapot(root, info, scene)
+        clearance = shot["config"].get("glass_clearance", 0)
+        if clearance > 0:
+            for obj, _ in items:
+                wrap = obj.modifiers.new("Keep surface outside glass", "SHRINKWRAP")
+                wrap.target = pot
+                wrap.wrap_method = "NEAREST_SURFACEPOINT"
+                wrap.wrap_mode = "OUTSIDE"
+                wrap.offset = clearance
     studio(scene, shot)
     verify_releases(scene, items, shot)
     enable_gpu(scene)

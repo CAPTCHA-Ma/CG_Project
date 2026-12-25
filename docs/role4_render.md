@@ -18,6 +18,24 @@ $blender = '.\build\blender-4.5.9-windows-x64\blender.exe'
 
 每颗球使用 80 面、42 个表面顶点，Blender 在 Mesh Cache 后细分。接触惩罚允许轻微嵌入，玻璃折射会放大接触斑点。因此大壶配置用 `render_inset` 将细分后的球面沿法线内收 0.045 m。此项仅影响渲染，设为 0 可关闭，不改变 OBJ 或 MDD。900 帧的 216 个 MDD 合计约 94 MiB。查看 `scene.json` 中展开的 `config.spheres` 可逐球调整起始位置和材质。若需完整视频，按下文分阶段渲染命令打开该工程。
 
+### 挤压、回弹和触须试验
+
+三版共用大壶 NPZ、球半径、投放节奏和求解步长。原版 `teapot_large.json` 使用 firm（μ=480，λ=1920）。`teapot_soft.json` 使用 soft（35，140），用于观察过度压缩。`teapot_gel.json` 使用 gel（25，1100），降低剪切刚度并保留较大的体积惩罚。soft 和 gel 关闭了额外的渲染内收。横向对比直接使用原始 MDD。
+
+```powershell
+$gel = 'outputs/teapot_gel02'
+.\.venv\Scripts\python.exe -m scripts.simulate_scene --config configs/teapot_gel.json --output $gel
+.\.venv\Scripts\python.exe -m scripts.measure_pour $gel
+& $blender -b --factory-startup --python-exit-code 1 -P render/blender/compare_pours.py -- $shot $gel
+& $blender -b --factory-startup --python-exit-code 1 -P render/blender/build_scene.py -- "$gel/scene.json" --still 900
+& $blender -b "$gel/scene.blend" --python-exit-code 1 -P render/blender/add_tentacles.py -- --still 900 --samples 32
+```
+
+- `$shot` 指向已烘焙的 firm 大壶目录。对比片 `$gel/compare.mp4` 使用正投影、壶身截面轮廓和未细分网格。蓝色表示高度未减，橙色表示竖直跨度相对初始减少至少 35%。旋转也会改变跨度，颜色不代表应力或接触力。加 `--still 121` 可单独检查碰撞帧。
+- `deformation.csv` 逐帧统计已出场且表面顶点平均 Z 小于 2 m 的球。可用 `--cutoff` 改阈值。高度和横向跨度按初始值归一化，体积取闭合表面有向体积与初始值之比的中位数。底层成员随运动变化，不是固定的一组球。
+- gel 的 `glass_clearance` 使用 Blender Shrinkwrap 在玻璃接触处留出 0.075 m 间隙，减少折射斑点。此项仅影响渲染，不参与仿真或对比视频。
+- `tentacles.blend` 为独立工程，沿细分顶点法线放置共享的弯曲锥形触须，核心表面向内偏移 0.155 m，为触须留出空间。针对 0.82 m 球、80 面网格、渲染细分 2 级设计。触须跟随 MDD 的位置与法线变化，不单独求解弯曲和接触，近景可能穿插。保留同级 cache 文件夹。出片命令与 scene.blend 相同。
+
 ## 玻璃茶壶 · 18 球对照镜头
 
 从仓库根目录运行，使用项目虚拟环境和 Blender 4.5。先生成静态碰撞资产，再烘焙动态表面，最后用 Blender 验证缓存、布光与建场。只改摄影机或材质时从第三步开始。

@@ -29,6 +29,8 @@ from .core import Body, Grab, SPHERE_LEVELS, SUBSTEPS
 
 
 MATERIALS = {
+    # Offline pour: low shear resistance with a larger volume penalty.
+    "gel": StableNeoHookean(25, 1100),
     "soft": StableNeoHookean(35, 140),
     "standard": StableNeoHookean(120, 480),
     "firm": StableNeoHookean(480, 1920),
