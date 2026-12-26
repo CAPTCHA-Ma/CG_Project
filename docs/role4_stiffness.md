@@ -34,6 +34,24 @@ B、C 两组所有输出帧的最小 J 分别为 0.09995、0.09993。触须没�
 
 Blender 已逐帧核对 B 组 216 × 900 帧、C 组 216 × 1,260 帧的 MDD。整壶对照使用相同机位和画幅。C 组 4K 图取第 900 帧，使用收尾机位、二级有限细分与 160 采样。未做额外表面内收，玻璃底部仍可看到局部红色接触斑点。
 
+## 直接渲染 C 组现有缓存
+
+本机工程在 `E:\CG_Project_Render\outputs\stiffness\full_flex`。已有后台任务时只需查看 `film/progress.txt`，无需打开 Blender。预览为 `film/C_preview.mp4`，正式版合成并校验后保存为 `film/C_4K.mp4`。二者均为 42 秒无声视频，使用工程中的动画相机。不要移动工作目录内的 `scene.blend`、`scene.json` 和 `cache`。
+
+本机的 `film/Pause_4K.cmd` 会创建暂停标志，当前帧保存后生效。等进度显示已暂停后，再运行 `film/Resume_4K.cmd` 继续渲染。重启电脑或意外退出后也可使用续渲脚本。已完成的帧保留在 `film/4k`，未写完的帧以 `.part.png` 结尾。每 90 帧重新启动一次 Blender 释放内存，出错时分段最多尝试三次。输出盘余量不足时会暂停。调整灯光、镜头或渲染参数后请使用新的工程副本和空的输出目录，避免混用不同版本的帧。
+
+下列命令可在项目根目录重新执行。同一工程同时只启动一份正式渲染任务。
+
+```powershell
+$blender = '.\build\blender-4.5.9-windows-x64\blender.exe'
+$shot = 'E:/CG_Project_Render/outputs/stiffness/full_flex'
+& $blender -b --factory-startup "$shot/scene.blend" --python-exit-code 1 -P render/blender/render_take.py -- "$shot/film/preview" --preview
+& $blender -b --factory-startup --python-exit-code 1 -P render/blender/encode_take.py -- "$shot/film/preview" "$shot/film/C_preview.mp4" --preview
+.\.venv\Scripts\python.exe -m scripts.render_c_film "$shot/scene.blend" --blender $blender
+```
+
+预览以 960 × 540、12 采样、一级细分输出每第三帧，按 10 fps 编码。正式版逐帧以 3840 × 2160、160 采样和二级细分渲染，使用 20 次最大反弹和 16 次透射反弹。通过 Blender 视频序列编辑器按 30 fps 合成 H.264，读取成片检查分辨率、帧率和帧数。PNG 已经应用 AgX，合成阶段使用 Standard，避免重复色调映射。所有参数修改均在内存中进行。
+
 ## 复测
 
 在项目根目录执行。选择 E 盘的新目录，已有的烘焙不会被覆盖。A 组也可以直接省略 `regional_material`，实际对照采用此方式。完整场景使用旧版的 `vbd_spread` 作为 A 组。
