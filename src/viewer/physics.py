@@ -112,6 +112,7 @@ class Solid(Body):
         self.solver = VBD_Solver.from_mesh_data(
             mesh, mu=material.mu, lambda_=material.lambda_, damping=0.008, backend=backend,
             min_j=mesh.get("min_j", 1e-6),
+            material_scale=mesh.get("material_scale"),
             fixed_vertices=fixed_vertices,
         )
         # Lumped masses at the solver's default density of 1 kg/m鲁.

@@ -2,6 +2,7 @@
 
 import argparse
 from contextlib import ExitStack
+from functools import partial
 import json
 from math import cos, pi, sin
 from pathlib import Path
@@ -83,8 +84,18 @@ def make_scene(config, backend):
             raise ValueError(f"Invalid radius or sphere intersects floor: {name}")
         rgb = tuple(v / 255 for v in bytes.fromhex(color[1:]))
         specs.append((center, radius, rgb, item["stiffness"]))
+    factory = tentacle_ball if config.get("tentacles") else sphere_mesh
+    if "regional_material" in config:
+        if not config.get("tentacles") or any(spec[3] != "standard" for spec in specs):
+            raise ValueError("regional_material requires integrated balls with standard base material")
+        base = MATERIALS["standard"]
+        regions = config["regional_material"]
+        params = np.asarray([regions["core"], regions["tentacles"]], dtype=float)
+        if params.shape != (2, 2) or not np.isfinite(params).all() or np.any(params <= 0):
+            raise ValueError("Each region requires positive finite [mu, lambda]")
+        factory = partial(tentacle_ball, material_scale=params / [base.mu, base.lambda_])
     sim = VBDSimulation(backend=backend, batch_mode="fused" if backend == "cuda" else "reference",
-                        sphere_factory=tentacle_ball if config.get("tentacles") else sphere_mesh,
+                        sphere_factory=factory,
                         obstacle_eps=.15 if config.get("tentacles") else 1e-8,
                         obstacle_k=350. if config.get("tentacles") else 2000.,
                         lagged_friction=bool(config.get("tentacles")),

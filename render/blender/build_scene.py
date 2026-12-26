@@ -106,6 +106,10 @@ def cached_sphere(root, info, shot):
     np.testing.assert_allclose(samples[0], points, atol=1e-6)
     obj = mesh_object(info["id"], points, faces)
     obj["VBD stiffness"] = info["stiffness"]
+    if "regional_material" in shot["config"]:
+        for region, (mu, lam) in shot["config"]["regional_material"].items():
+            obj[f"VBD {region} mu"] = float(mu)
+            obj[f"VBD {region} lambda"] = float(lam)
     if shot["config"].get("tentacles"):
         silicone(obj, info, shot["config"]["sphere_faces"])
     else:

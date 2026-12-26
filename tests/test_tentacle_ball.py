@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 
 from scripts.measure_tentacles import bends
+from scripts.compare_stiffness import metrics
 from scripts.simulate_scene import bake, expand_pour, make_scene, tet_stats
 from src.geometry.graph_coloring import verify_coloring
 from src.geometry.tentacle_ball import tentacle_ball
@@ -66,6 +67,31 @@ def test_core_responds_to_local_tip_motion():
     assert tet_stats(sim.solids)[0] > 0
 
 
+def test_regional_material_preserves_geometry_and_mass():
+    cfg = single_ball()
+    base, = make_scene(cfg, "cpu").solids
+    cfg["regional_material"] = dict(core=[40, 600], tentacles=[12, 180])
+    graded, = make_scene(cfg, "cpu").solids
+    np.testing.assert_array_equal(base.rest, graded.rest)
+    np.testing.assert_array_equal(base.masses, graded.masses)
+    np.testing.assert_array_equal(base.solver._tets, graded.solver._tets)
+    scale = graded.solver._material_scale
+    # A displaced tip only strains the tentacles. A displaced center only strains the core.
+    for vertex, region, params in [(0, slice(0, 320), [40, 600]),
+                                   (-1, slice(320, None), [12, 180])]:
+        np.testing.assert_allclose(scale[region] * [120, 480],
+                                   np.broadcast_to(params, scale[region].shape))
+        x = graded.rest.copy()
+        x[vertex, 0] += .02
+        ref = make_scene(single_ball(), "cpu").solids[0].solver
+        ref.material = type(ref.material)(*params)
+        assert graded.solver.elastic_energy(x) == pytest.approx(ref.elastic_energy(x), abs=1e-12)
+    assert make_scene(single_ball(), "cpu").solids[0].solver._material_scale is None
+    cfg["regional_material"]["tentacles"][0] = 0
+    with pytest.raises(ValueError, match="positive"):
+        make_scene(cfg, "cpu")
+
+
 def test_fixed_surface_export(tmp_path):
     shot = json.loads(bake(single_ball(), tmp_path, "cpu").read_text())
     assert len(shot["objects"]) == 1
@@ -99,6 +125,22 @@ def test_new_layer_clears_earlier_bodies(tmp_path):
     early, late = [np.fromfile(tmp_path/o["cache"], ">f4", offset=16).reshape(2, -1, 3)
                    for o in shot["objects"]]
     assert late[1,:,2].min() - early[1,:,2].max() == pytest.approx(.05, abs=1e-6)
+    with pytest.raises(ValueError, match="released"):
+        metrics(tmp_path, 1, 2)
+    row = metrics(tmp_path, 2, 2)
+    assert row["median_nearest_m"] == pytest.approx(
+        np.linalg.norm(late[1,:42].mean(0)-early[1,:42].mean(0)), abs=1e-6)
+    assert abs(row["first_core_compression_pct"]) < 1e-4
+
+
+def test_flex_pour_only_changes_duration_and_material():
+    folder = Path(__file__).parents[1]/"configs"
+    baseline = json.loads((folder/"teapot_spread.json").read_text())
+    flex = json.loads((folder/"teapot_flex.json").read_text())
+    assert flex.pop("frames") - baseline.pop("frames") == 360
+    regions = flex.pop("regional_material")
+    assert np.all(np.array(regions["tentacles"]) < regions["core"])
+    assert baseline == flex
 
 
 def test_spread_at_mouth():

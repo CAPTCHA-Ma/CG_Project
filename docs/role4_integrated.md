@@ -1,5 +1,7 @@
 # 玻璃茶壶中的四面体触须球
 
+保持触须几何不变，单独调节球芯与触须材料的结果见[分区刚度对照试验](role4_stiffness.md)。以下为原始材料基线。
+
 ## 如何复现
 
 从仓库根目录执行。主镜头使用 PR #13 合入的 `assets/raw/teapot.obj`。本机的 `assets/processed`、`outputs` 与便携 Blender 目录通过 Windows 目录联接指向 `E:\CG_Project_Render` 下的同名路径。联接与导出的二进制文件均不进入 Git。在其他机器上可直接选用空间充足的输出路径。

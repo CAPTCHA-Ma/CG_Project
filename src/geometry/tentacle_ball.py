@@ -29,6 +29,7 @@ def _template(radius, subdivisions):
     base = np.sort(faces, axis=1) + 1
     elements = [np.column_stack((np.zeros(len(base), dtype=int), base)),
                 _prisms(base, base+len(v))]
+    core_count = sum(map(len, elements))
     bottom = faces + 1 + len(v)
     foot = shell[faces]
     center = foot.mean(axis=1, keepdims=True)
@@ -47,10 +48,17 @@ def _template(radius, subdivisions):
     inv, volumes, tets = compute_rest_state(vertices, np.vstack(elements))
     colors, _ = greedy_coloring(tets, len(vertices))
     return dict(vertices=vertices, tets=tets, Dm_inv=inv, W=volumes, colors=colors, min_j=.10,
+                core_count=core_count,
                 **extract_boundary_surface(vertices, tets))
 
 
-def tentacle_ball(center, radius, subdivisions=2):
+def tentacle_ball(center, radius, subdivisions=2, *, material_scale=None):
     mesh = _template(radius, subdivisions)
     vertices = mesh["vertices"] + np.asarray(center, dtype=float)
+    if material_scale is not None:
+        core, tips = material_scale
+        scale = np.empty((len(mesh["tets"]), 2))
+        scale[:mesh["core_count"]] = core
+        scale[mesh["core_count"]:] = tips
+        mesh = {**mesh, "material_scale": scale}
     return {**mesh, "vertices": vertices, "surface_V": vertices[mesh["surface_indices"]]}
