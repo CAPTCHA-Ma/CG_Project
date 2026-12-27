@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="460" viewBox="0 0 1200 460">
+<rect width="1200" height="460" fill="#FFFFFF" rx="8"/>
+<text x="32.0" y="34.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="18" fill="#0F172A" font-weight="bold" text-anchor="start">VBD 增量势能下降与迭代次数收敛分析</text>
+<text x="32.0" y="55.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="12" fill="#475569" font-weight="normal" text-anchor="start">320 四面体软球，μ = 480，λ = 1920；参考极小值 E* 由 200 轮迭代计算</text>
+<rect x="86.0" y="102.0" width="488.0" height="275.0" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1" rx="0"/>
+<text x="330.0" y="92.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="13.5" fill="#0F172A" font-weight="bold" text-anchor="middle">(a) 单步相对能量差 (E - E*) / (E₀ - E*)</text>
+<line x1="86.0" y1="377.0" x2="574.0" y2="377.0" stroke="#E2E8F0" stroke-width="1"/>
+<text x="78.0" y="381.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.5" fill="#64748B" font-weight="normal" text-anchor="end">10^-3</text>
+<line x1="86.0" y1="291.1" x2="574.0" y2="291.1" stroke="#E2E8F0" stroke-width="1"/>
+<text x="78.0" y="295.1" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.5" fill="#64748B" font-weight="normal" text-anchor="end">10^-2</text>
+<line x1="86.0" y1="205.1" x2="574.0" y2="205.1" stroke="#E2E8F0" stroke-width="1"/>
+<text x="78.0" y="209.1" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.5" fill="#64748B" font-weight="normal" text-anchor="end">10^-1</text>
+<line x1="86.0" y1="119.2" x2="574.0" y2="119.2" stroke="#E2E8F0" stroke-width="1"/>
+<text x="78.0" y="123.2" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.5" fill="#64748B" font-weight="normal" text-anchor="end">10^0</text>
+<line x1="86.0" y1="102.0" x2="86.0" y2="377.0" stroke="#E2E8F0" stroke-width="1"/>
+<text x="86.0" y="394.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.5" fill="#64748B" font-weight="normal" text-anchor="middle">0</text>
+<line x1="167.3" y1="102.0" x2="167.3" y2="377.0" stroke="#E2E8F0" stroke-width="1"/>
+<text x="167.3" y="394.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.5" fill="#64748B" font-weight="normal" text-anchor="middle">5</text>
+<line x1="248.7" y1="102.0" x2="248.7" y2="377.0" stroke="#E2E8F0" stroke-width="1"/>
+<text x="248.7" y="394.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.5" fill="#64748B" font-weight="normal" text-anchor="middle">10</text>
+<line x1="330.0" y1="102.0" x2="330.0" y2="377.0" stroke="#E2E8F0" stroke-width="1"/>
+<text x="330.0" y="394.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.5" fill="#64748B" font-weight="normal" text-anchor="middle">15</text>
+<line x1="411.3" y1="102.0" x2="411.3" y2="377.0" stroke="#E2E8F0" stroke-width="1"/>
+<text x="411.3" y="394.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.5" fill="#64748B" font-weight="normal" text-anchor="middle">20</text>
+<line x1="492.7" y1="102.0" x2="492.7" y2="377.0" stroke="#E2E8F0" stroke-width="1"/>
+<text x="492.7" y="394.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.5" fill="#64748B" font-weight="normal" text-anchor="middle">25</text>
+<line x1="574.0" y1="102.0" x2="574.0" y2="377.0" stroke="#E2E8F0" stroke-width="1"/>
+<text x="574.0" y="394.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.5" fill="#64748B" font-weight="normal" text-anchor="middle">30</text>
+<text x="38.0" y="239.5" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11.5" fill="#475569" font-weight="normal" text-anchor="middle" transform="rotate(-90,38.0,239.5)">相对能量差（对数）</text>
+<text x="330.0" y="413.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="12" fill="#475569" font-weight="normal" text-anchor="middle">迭代次数</text>
+<polyline points="86.0,119.2 102.3,228.1 118.5,245.7 134.8,253.3 151.1,258.1 167.3,261.8 183.6,265.0 199.9,267.9 216.1,270.5 232.4,273.1 248.7,275.4 264.9,277.8 281.2,280.0 297.5,282.2 313.7,284.3 330.0,286.5 346.3,288.5 362.5,290.6 378.8,292.7 395.1,294.7 411.3,296.8 427.6,298.8 443.9,300.8 460.1,302.9 476.4,304.9 492.7,306.9 508.9,308.9 525.2,310.9 541.5,312.9 557.7,314.9 574.0,317.0" fill="none" stroke="#059669" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="86.0" cy="119.2" r="3.5" fill="#059669" stroke="#FFFFFF" stroke-width="1.2"/>
+<circle cx="102.3" cy="228.1" r="3.5" fill="#059669" stroke="#FFFFFF" stroke-width="1.2"/>
+<circle cx="118.5" cy="245.7" r="3.5" fill="#059669" stroke="#FFFFFF" stroke-width="1.2"/>
+<circle cx="167.3" cy="261.8" r="3.5" fill="#059669" stroke="#FFFFFF" stroke-width="1.2"/>
+<circle cx="248.7" cy="275.4" r="3.5" fill="#059669" stroke="#FFFFFF" stroke-width="1.2"/>
+<circle cx="411.3" cy="296.8" r="3.5" fill="#059669" stroke="#FFFFFF" stroke-width="1.2"/>
+<circle cx="574.0" cy="317.0" r="3.5" fill="#059669" stroke="#FFFFFF" stroke-width="1.2"/>
+<polyline points="86.0,119.2 102.3,102.0 118.5,102.0 134.8,102.0 151.1,102.0 167.3,102.0 183.6,119.2 199.9,102.0 216.1,119.2 232.4,102.0 248.7,102.0 264.9,102.0 281.2,102.0 297.5,102.0 313.7,102.0 330.0,102.0 346.3,102.0 362.5,102.0 378.8,102.0 395.1,102.0 411.3,102.0 427.6,102.0 443.9,102.0 460.1,102.0 476.4,102.0 492.7,102.0 508.9,102.0 525.2,119.2 541.5,102.0 557.7,119.2 574.0,119.2" fill="none" stroke="#2563EB" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="5,3"/>
+<circle cx="86.0" cy="119.2" r="3.5" fill="#2563EB" stroke="#FFFFFF" stroke-width="1.2"/>
+<circle cx="102.3" cy="102.0" r="3.5" fill="#2563EB" stroke="#FFFFFF" stroke-width="1.2"/>
+<circle cx="118.5" cy="102.0" r="3.5" fill="#2563EB" stroke="#FFFFFF" stroke-width="1.2"/>
+<circle cx="167.3" cy="102.0" r="3.5" fill="#2563EB" stroke="#FFFFFF" stroke-width="1.2"/>
+<circle cx="248.7" cy="102.0" r="3.5" fill="#2563EB" stroke="#FFFFFF" stroke-width="1.2"/>
+<circle cx="411.3" cy="102.0" r="3.5" fill="#2563EB" stroke="#FFFFFF" stroke-width="1.2"/>
+<circle cx="574.0" cy="119.2" r="3.5" fill="#2563EB" stroke="#FFFFFF" stroke-width="1.2"/>
+<line x1="431.0" y1="126.0" x2="456.0" y2="126.0" stroke="#059669" stroke-width="2.5"/>
+<text x="462.0" y="130.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#0F172A" font-weight="normal" text-anchor="start">Δt = 1/30 s</text>
+<line x1="431.0" y1="146.0" x2="456.0" y2="146.0" stroke="#2563EB" stroke-width="2.4" stroke-dasharray="5,3"/>
+<text x="462.0" y="150.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#0F172A" font-weight="normal" text-anchor="start">Δt = 1/60 s</text>
+<rect x="665.0" y="102.0" width="488.0" height="275.0" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1" rx="0"/>
+<text x="909.0" y="92.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="13.5" fill="#0F172A" font-weight="bold" text-anchor="middle">(b) 不同迭代次数下的保形性与耗时（Δt = 1/60 s）</text>
+<line x1="665.0" y1="377.0" x2="1153.0" y2="377.0" stroke="#E2E8F0" stroke-width="1"/>
+<text x="657.0" y="381.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.5" fill="#64748B" font-weight="normal" text-anchor="end">0.0</text>
+<line x1="665.0" y1="322.0" x2="1153.0" y2="322.0" stroke="#E2E8F0" stroke-width="1"/>
+<text x="657.0" y="326.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.5" fill="#64748B" font-weight="normal" text-anchor="end">0.2</text>
+<line x1="665.0" y1="267.0" x2="1153.0" y2="267.0" stroke="#E2E8F0" stroke-width="1"/>
+<text x="657.0" y="271.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.5" fill="#64748B" font-weight="normal" text-anchor="end">0.4</text>
+<line x1="665.0" y1="212.0" x2="1153.0" y2="212.0" stroke="#E2E8F0" stroke-width="1"/>
+<text x="657.0" y="216.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.5" fill="#64748B" font-weight="normal" text-anchor="end">0.6</text>
+<line x1="665.0" y1="157.0" x2="1153.0" y2="157.0" stroke="#E2E8F0" stroke-width="1"/>
+<text x="657.0" y="161.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.5" fill="#64748B" font-weight="normal" text-anchor="end">0.8</text>
+<line x1="665.0" y1="102.0" x2="1153.0" y2="102.0" stroke="#E2E8F0" stroke-width="1"/>
+<text x="657.0" y="106.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.5" fill="#64748B" font-weight="normal" text-anchor="end">1.0</text>
+<text x="623.0" y="239.5" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11.5" fill="#475569" font-weight="normal" text-anchor="middle" transform="rotate(-90,623.0,239.5)">最小体积比 / min J</text>
+<text x="909.0" y="413.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11.5" fill="#475569" font-weight="normal" text-anchor="middle">迭代次数 k（括号内为 CPU 单步耗时）</text>
+<rect x="684.8" y="166.2" width="26.0" height="210.8" fill="#059669" stroke="none" stroke-width="1" rx="3"/>
+<rect x="716.8" y="290.6" width="26.0" height="86.4" fill="#0891B2" stroke="none" stroke-width="1" rx="3"/>
+<text x="697.8" y="160.2" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.8" fill="#059669" font-weight="bold" text-anchor="middle">0.77</text>
+<text x="729.8" y="284.6" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.8" fill="#0891B2" font-weight="bold" text-anchor="middle">0.31</text>
+<text x="713.8" y="394.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#0F172A" font-weight="normal" text-anchor="middle">k=1 (3.2ms)</text>
+<rect x="782.4" y="130.8" width="26.0" height="246.2" fill="#059669" stroke="none" stroke-width="1" rx="3"/>
+<rect x="814.4" y="217.8" width="26.0" height="159.2" fill="#0891B2" stroke="none" stroke-width="1" rx="3"/>
+<text x="795.4" y="124.8" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.8" fill="#059669" font-weight="bold" text-anchor="middle">0.90</text>
+<text x="827.4" y="211.8" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.8" fill="#0891B2" font-weight="bold" text-anchor="middle">0.58</text>
+<text x="811.4" y="394.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#0F172A" font-weight="normal" text-anchor="middle">k=2 (6.3ms)</text>
+<rect x="880.0" y="114.7" width="26.0" height="262.3" fill="#059669" stroke="none" stroke-width="1" rx="3"/>
+<rect x="912.0" y="173.3" width="26.0" height="203.7" fill="#0891B2" stroke="none" stroke-width="1" rx="3"/>
+<text x="893.0" y="108.7" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.8" fill="#059669" font-weight="bold" text-anchor="middle">0.95</text>
+<text x="925.0" y="167.3" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.8" fill="#0891B2" font-weight="bold" text-anchor="middle">0.74</text>
+<text x="909.0" y="394.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#0F172A" font-weight="normal" text-anchor="middle">k=5 (14.9ms)</text>
+<rect x="977.6" y="110.2" width="26.0" height="266.8" fill="#059669" stroke="none" stroke-width="1" rx="3"/>
+<rect x="1009.6" y="154.4" width="26.0" height="222.6" fill="#0891B2" stroke="none" stroke-width="1" rx="3"/>
+<text x="990.6" y="104.2" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.8" fill="#059669" font-weight="bold" text-anchor="middle">0.97</text>
+<text x="1022.6" y="148.4" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.8" fill="#0891B2" font-weight="bold" text-anchor="middle">0.81</text>
+<text x="1006.6" y="394.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#0F172A" font-weight="normal" text-anchor="middle">k=10 (31.2ms)</text>
+<rect x="1075.2" y="108.0" width="26.0" height="269.0" fill="#059669" stroke="none" stroke-width="1" rx="3"/>
+<rect x="1107.2" y="145.0" width="26.0" height="232.0" fill="#0891B2" stroke="none" stroke-width="1" rx="3"/>
+<text x="1088.2" y="102.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.8" fill="#059669" font-weight="bold" text-anchor="middle">0.98</text>
+<text x="1120.2" y="139.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="9.8" fill="#0891B2" font-weight="bold" text-anchor="middle">0.84</text>
+<text x="1104.2" y="394.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#0F172A" font-weight="normal" text-anchor="middle">k=20 (54.7ms)</text>
+<rect x="683.0" y="116.0" width="14.0" height="12.0" fill="#059669" stroke="none" stroke-width="1" rx="2"/>
+<text x="703.0" y="126.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#0F172A" font-weight="normal" text-anchor="start">最小体积比 V/V₀</text>
+<rect x="815.0" y="116.0" width="14.0" height="12.0" fill="#0891B2" stroke="none" stroke-width="1" rx="2"/>
+<text x="835.0" y="126.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#0F172A" font-weight="normal" text-anchor="start">最小雅可比 min J</text>
+</svg>
