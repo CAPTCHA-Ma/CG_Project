@@ -1,0 +1,35 @@
+{
+  "teapot": "assets/processed/teapot_render.npz",
+  "fps": 30,
+  "frames": 900,
+  "steps_per_frame": 1,
+  "sphere_faces": 320,
+  "iterations": 5,
+  "substeps": 2,
+  "sphere_friction": 0.18,
+  "gravity": [
+    0,
+    -9.81,
+    0
+  ],
+  "spheres": [
+    {"id":"jelly_01","start_frame":1,"position":[1.03,7.2,0],"radius":0.82,"stiffness":"firm","color":"#FF4829"},
+    {"id":"jelly_02","start_frame":1,"position":[-0.515,7.56,0.892],"radius":0.82,"stiffness":"standard","color":"#00BC99"},
+    {"id":"jelly_03","start_frame":1,"position":[-0.515,7.92,-0.892],"radius":0.82,"stiffness":"standard","color":"#387AFF"},
+    {"id":"jelly_04","start_frame":151,"position":[0.632,7.2,0.813],"radius":0.82,"stiffness":"standard","color":"#FFAC13"},
+    {"id":"jelly_05","start_frame":151,"position":[-1.02,7.56,0.141],"radius":0.82,"stiffness":"firm","color":"#C44BFF"},
+    {"id":"jelly_06","start_frame":151,"position":[0.388,7.92,-0.954],"radius":0.82,"stiffness":"standard","color":"#FF3978"},
+    {"id":"jelly_07","start_frame":301,"position":[-0.254,7.2,0.998],"radius":0.82,"stiffness":"standard","color":"#19CBEB"},
+    {"id":"jelly_08","start_frame":301,"position":[-0.737,7.56,-0.719],"radius":0.82,"stiffness":"standard","color":"#FF4829"},
+    {"id":"jelly_09","start_frame":301,"position":[0.991,7.92,-0.279],"radius":0.82,"stiffness":"firm","color":"#00BC99"},
+    {"id":"jelly_10","start_frame":451,"position":[-0.944,7.2,0.412],"radius":0.82,"stiffness":"standard","color":"#387AFF"},
+    {"id":"jelly_11","start_frame":451,"position":[0.115,7.56,-1.024],"radius":0.82,"stiffness":"standard","color":"#FFAC13"},
+    {"id":"jelly_12","start_frame":451,"position":[0.829,7.92,0.611],"radius":0.82,"stiffness":"standard","color":"#C44BFF"},
+    {"id":"jelly_13","start_frame":601,"position":[-0.905,7.2,-0.492],"radius":0.82,"stiffness":"firm","color":"#FF3978"},
+    {"id":"jelly_14","start_frame":601,"position":[0.879,7.56,-0.537],"radius":0.82,"stiffness":"standard","color":"#19CBEB"},
+    {"id":"jelly_15","start_frame":601,"position":[0.026,7.92,1.03],"radius":0.82,"stiffness":"standard","color":"#FF4829"},
+    {"id":"jelly_16","start_frame":751,"position":[-0.167,7.2,-1.016],"radius":0.82,"stiffness":"standard","color":"#00BC99"},
+    {"id":"jelly_17","start_frame":751,"position":[0.964,7.56,0.364],"radius":0.82,"stiffness":"firm","color":"#387AFF"},
+    {"id":"jelly_18","start_frame":751,"position":[-0.797,7.92,0.652],"radius":0.82,"stiffness":"standard","color":"#FFAC13"}
+  ]
+}

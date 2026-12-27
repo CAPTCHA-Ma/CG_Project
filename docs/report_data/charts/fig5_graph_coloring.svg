@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="455" viewBox="0 0 1200 455">
+<rect width="1200" height="455" fill="#FFFFFF" rx="8"/>
+<text x="32.0" y="34.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="18" fill="#0F172A" font-weight="bold" text-anchor="start">图着色批次统计</text>
+<text x="32.0" y="55.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="12" fill="#475569" font-weight="normal" text-anchor="start">Welsh-Powell 贪心顶点着色，所有网格冲突四面体数均为 0</text>
+<rect x="86.0" y="102.0" width="490.0" height="275.0" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1" rx="0"/>
+<text x="331.0" y="92.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="13.5" fill="#0F172A" font-weight="bold" text-anchor="middle">(a) 各网格颜色数 K</text>
+<line x1="86.0" y1="377.0" x2="576.0" y2="377.0" stroke="#E2E8F0" stroke-width="1"/>
+<text x="78.0" y="381.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.5" fill="#64748B" font-weight="normal" text-anchor="end">0</text>
+<line x1="86.0" y1="308.2" x2="576.0" y2="308.2" stroke="#E2E8F0" stroke-width="1"/>
+<text x="78.0" y="312.2" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.5" fill="#64748B" font-weight="normal" text-anchor="end">3</text>
+<line x1="86.0" y1="239.5" x2="576.0" y2="239.5" stroke="#E2E8F0" stroke-width="1"/>
+<text x="78.0" y="243.5" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.5" fill="#64748B" font-weight="normal" text-anchor="end">6</text>
+<line x1="86.0" y1="170.8" x2="576.0" y2="170.8" stroke="#E2E8F0" stroke-width="1"/>
+<text x="78.0" y="174.8" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.5" fill="#64748B" font-weight="normal" text-anchor="end">9</text>
+<line x1="86.0" y1="102.0" x2="576.0" y2="102.0" stroke="#E2E8F0" stroke-width="1"/>
+<text x="78.0" y="106.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.5" fill="#64748B" font-weight="normal" text-anchor="end">12</text>
+<text x="44.0" y="239.5" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="12" fill="#475569" font-weight="normal" text-anchor="middle" transform="rotate(-90,44.0,239.5)">颜色数 K</text>
+<rect x="113.0" y="239.5" width="44.0" height="137.5" fill="#2563EB" stroke="none" stroke-width="1" rx="4"/>
+<text x="135.0" y="232.5" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="11" fill="#2563EB" font-weight="bold" text-anchor="middle">K=6</text>
+<text x="135.0" y="394.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="10.5" fill="#0F172A" font-weight="normal" text-anchor="middle">光滑球</text>
+<text x="135.0" y="409.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#64748B" font-weight="normal" text-anchor="middle">80T</text>
+<rect x="211.0" y="239.5" width="44.0" height="137.5" fill="#2563EB" stroke="none" stroke-width="1" rx="4"/>
+<text x="233.0" y="232.5" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="11" fill="#2563EB" font-weight="bold" text-anchor="middle">K=6</text>
+<text x="233.0" y="394.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="10.5" fill="#0F172A" font-weight="normal" text-anchor="middle">光滑球</text>
+<text x="233.0" y="409.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#64748B" font-weight="normal" text-anchor="middle">320T</text>
+<rect x="309.0" y="216.6" width="44.0" height="160.4" fill="#2563EB" stroke="none" stroke-width="1" rx="4"/>
+<text x="331.0" y="209.6" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="11" fill="#2563EB" font-weight="bold" text-anchor="middle">K=7</text>
+<text x="331.0" y="394.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="10.5" fill="#0F172A" font-weight="normal" text-anchor="middle">光滑球</text>
+<text x="331.0" y="409.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#64748B" font-weight="normal" text-anchor="middle">1280T</text>
+<rect x="407.0" y="170.8" width="44.0" height="206.2" fill="#7C3AED" stroke="none" stroke-width="1" rx="4"/>
+<text x="429.0" y="163.8" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="11" fill="#7C3AED" font-weight="bold" text-anchor="middle">K=9</text>
+<text x="429.0" y="394.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="10.5" fill="#0F172A" font-weight="normal" text-anchor="middle">触须球</text>
+<text x="429.0" y="409.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#64748B" font-weight="normal" text-anchor="middle">1280T</text>
+<rect x="505.0" y="170.8" width="44.0" height="206.2" fill="#DB2777" stroke="none" stroke-width="1" rx="4"/>
+<text x="527.0" y="163.8" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="11" fill="#DB2777" font-weight="bold" text-anchor="middle">K=9</text>
+<text x="527.0" y="394.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="10.5" fill="#0F172A" font-weight="normal" text-anchor="middle">触须球</text>
+<text x="527.0" y="409.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#64748B" font-weight="normal" text-anchor="middle">5120T</text>
+<rect x="665.0" y="102.0" width="495.0" height="275.0" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1" rx="0"/>
+<text x="912.5" y="92.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="13.5" fill="#0F172A" font-weight="bold" text-anchor="middle">(b) 320 基面触须球单球各颜色组顶点数</text>
+<line x1="665.0" y1="377.0" x2="1160.0" y2="377.0" stroke="#E2E8F0" stroke-width="1"/>
+<text x="657.0" y="381.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.5" fill="#64748B" font-weight="normal" text-anchor="end">0</text>
+<line x1="665.0" y1="308.2" x2="1160.0" y2="308.2" stroke="#E2E8F0" stroke-width="1"/>
+<text x="657.0" y="312.2" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.5" fill="#64748B" font-weight="normal" text-anchor="end">250</text>
+<line x1="665.0" y1="239.5" x2="1160.0" y2="239.5" stroke="#E2E8F0" stroke-width="1"/>
+<text x="657.0" y="243.5" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.5" fill="#64748B" font-weight="normal" text-anchor="end">500</text>
+<line x1="665.0" y1="170.8" x2="1160.0" y2="170.8" stroke="#E2E8F0" stroke-width="1"/>
+<text x="657.0" y="174.8" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.5" fill="#64748B" font-weight="normal" text-anchor="end">750</text>
+<line x1="665.0" y1="102.0" x2="1160.0" y2="102.0" stroke="#E2E8F0" stroke-width="1"/>
+<text x="657.0" y="106.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.5" fill="#64748B" font-weight="normal" text-anchor="end">1000</text>
+<text x="617.0" y="239.5" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="12" fill="#475569" font-weight="normal" text-anchor="middle" transform="rotate(-90,617.0,239.5)">顶点数</text>
+<text x="912.5" y="413.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="12" fill="#475569" font-weight="normal" text-anchor="middle">颜色组编号</text>
+<rect x="675.5" y="189.2" width="34.0" height="187.8" fill="#DC2626" stroke="none" stroke-width="1" rx="3"/>
+<text x="692.5" y="183.2" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#DC2626" font-weight="bold" text-anchor="middle">683</text>
+<text x="692.5" y="394.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.5" fill="#0F172A" font-weight="normal" text-anchor="middle">C0</text>
+<rect x="730.5" y="180.4" width="34.0" height="196.6" fill="#2563EB" stroke="none" stroke-width="1" rx="3"/>
+<text x="747.5" y="174.4" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#2563EB" font-weight="bold" text-anchor="middle">715</text>
+<text x="747.5" y="394.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.5" fill="#0F172A" font-weight="normal" text-anchor="middle">C1</text>
+<rect x="785.5" y="133.9" width="34.0" height="243.1" fill="#059669" stroke="none" stroke-width="1" rx="3"/>
+<text x="802.5" y="127.9" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#059669" font-weight="bold" text-anchor="middle">884</text>
+<text x="802.5" y="394.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.5" fill="#0F172A" font-weight="normal" text-anchor="middle">C2</text>
+<rect x="840.5" y="135.0" width="34.0" height="242.0" fill="#D97706" stroke="none" stroke-width="1" rx="3"/>
+<text x="857.5" y="129.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#D97706" font-weight="bold" text-anchor="middle">880</text>
+<text x="857.5" y="394.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.5" fill="#0F172A" font-weight="normal" text-anchor="middle">C3</text>
+<rect x="895.5" y="223.3" width="34.0" height="153.7" fill="#7C3AED" stroke="none" stroke-width="1" rx="3"/>
+<text x="912.5" y="217.3" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#7C3AED" font-weight="bold" text-anchor="middle">559</text>
+<text x="912.5" y="394.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.5" fill="#0F172A" font-weight="normal" text-anchor="middle">C4</text>
+<rect x="950.5" y="268.9" width="34.0" height="108.1" fill="#0891B2" stroke="none" stroke-width="1" rx="3"/>
+<text x="967.5" y="262.9" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#0891B2" font-weight="bold" text-anchor="middle">393</text>
+<text x="967.5" y="394.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.5" fill="#0F172A" font-weight="normal" text-anchor="middle">C5</text>
+<rect x="1005.5" y="370.1" width="34.0" height="6.9" fill="#DB2777" stroke="none" stroke-width="1" rx="3"/>
+<text x="1022.5" y="364.1" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#DB2777" font-weight="bold" text-anchor="middle">25</text>
+<text x="1022.5" y="394.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.5" fill="#0F172A" font-weight="normal" text-anchor="middle">C6</text>
+<rect x="1060.5" y="370.1" width="34.0" height="6.9" fill="#65A30D" stroke="none" stroke-width="1" rx="3"/>
+<text x="1077.5" y="364.1" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#65A30D" font-weight="bold" text-anchor="middle">25</text>
+<text x="1077.5" y="394.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.5" fill="#0F172A" font-weight="normal" text-anchor="middle">C7</text>
+<rect x="1115.5" y="376.7" width="34.0" height="0.3" fill="#EA580C" stroke="none" stroke-width="1" rx="3"/>
+<text x="1132.5" y="370.7" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#EA580C" font-weight="bold" text-anchor="middle">1</text>
+<text x="1132.5" y="394.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.5" fill="#0F172A" font-weight="normal" text-anchor="middle">C8</text>
+</svg>

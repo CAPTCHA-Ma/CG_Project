@@ -1,0 +1,311 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="445" viewBox="0 0 1200 445">
+<rect width="1200" height="445" fill="#FFFFFF" rx="8"/>
+<text x="32.0" y="34.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="18" fill="#0F172A" font-weight="bold" text-anchor="start">时间步长与刚度稳定性边界对比</text>
+<text x="32.0" y="55.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="12" fill="#475569" font-weight="normal" text-anchor="start">80 四面体软球自由落体（0.65 s），行标签为 μ / λ，单元格标注最小体积比 V/V₀ 或发散步数</text>
+<text x="277.0" y="86.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="14" fill="#0F172A" font-weight="bold" text-anchor="middle">Explicit Euler</text>
+<text x="142.0" y="106.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="11" fill="#475569" font-weight="normal" text-anchor="middle">1/20</text>
+<text x="196.0" y="106.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="11" fill="#475569" font-weight="normal" text-anchor="middle">1/30</text>
+<text x="250.0" y="106.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="11" fill="#475569" font-weight="normal" text-anchor="middle">1/60</text>
+<text x="304.0" y="106.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="11" fill="#475569" font-weight="normal" text-anchor="middle">1/120</text>
+<text x="358.0" y="106.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="11" fill="#475569" font-weight="normal" text-anchor="middle">1/240</text>
+<text x="412.0" y="106.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="11" fill="#475569" font-weight="normal" text-anchor="middle">1/480</text>
+<text x="105.0" y="140.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="11" fill="#0F172A" font-weight="normal" text-anchor="end">35 / 140</text>
+<rect x="117.0" y="114.0" width="50.0" height="44.0" fill="#FEE2E2" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="142.0" y="133.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#991B1B" font-weight="bold" text-anchor="middle">发散</text>
+<text x="142.0" y="148.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#991B1B" font-weight="normal" text-anchor="middle">s=12</text>
+<rect x="171.0" y="114.0" width="50.0" height="44.0" fill="#FEE2E2" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="196.0" y="133.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#991B1B" font-weight="bold" text-anchor="middle">发散</text>
+<text x="196.0" y="148.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#991B1B" font-weight="normal" text-anchor="middle">s=18</text>
+<rect x="225.0" y="114.0" width="50.0" height="44.0" fill="#FEF3C7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="250.0" y="133.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#92400E" font-weight="bold" text-anchor="middle">退化</text>
+<text x="250.0" y="148.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#92400E" font-weight="normal" text-anchor="middle">0.64</text>
+<rect x="279.0" y="114.0" width="50.0" height="44.0" fill="#FEF3C7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="304.0" y="133.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#92400E" font-weight="bold" text-anchor="middle">退化</text>
+<text x="304.0" y="148.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#92400E" font-weight="normal" text-anchor="middle">0.79</text>
+<rect x="333.0" y="114.0" width="50.0" height="44.0" fill="#DCFCE7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="358.0" y="133.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#065F46" font-weight="bold" text-anchor="middle">稳定</text>
+<text x="358.0" y="148.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#065F46" font-weight="normal" text-anchor="middle">0.82</text>
+<rect x="387.0" y="114.0" width="50.0" height="44.0" fill="#DCFCE7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="412.0" y="133.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#065F46" font-weight="bold" text-anchor="middle">稳定</text>
+<text x="412.0" y="148.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#065F46" font-weight="normal" text-anchor="middle">0.82</text>
+<text x="105.0" y="188.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="11" fill="#0F172A" font-weight="normal" text-anchor="end">120 / 480</text>
+<rect x="117.0" y="162.0" width="50.0" height="44.0" fill="#FEE2E2" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="142.0" y="181.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#991B1B" font-weight="bold" text-anchor="middle">发散</text>
+<text x="142.0" y="196.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#991B1B" font-weight="normal" text-anchor="middle">s=12</text>
+<rect x="171.0" y="162.0" width="50.0" height="44.0" fill="#FEE2E2" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="196.0" y="181.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#991B1B" font-weight="bold" text-anchor="middle">发散</text>
+<text x="196.0" y="196.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#991B1B" font-weight="normal" text-anchor="middle">s=16</text>
+<rect x="225.0" y="162.0" width="50.0" height="44.0" fill="#FEE2E2" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="250.0" y="181.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#991B1B" font-weight="bold" text-anchor="middle">发散</text>
+<text x="250.0" y="196.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#991B1B" font-weight="normal" text-anchor="middle">s=35</text>
+<rect x="279.0" y="162.0" width="50.0" height="44.0" fill="#DCFCE7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="304.0" y="181.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#065F46" font-weight="bold" text-anchor="middle">稳定</text>
+<text x="304.0" y="196.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#065F46" font-weight="normal" text-anchor="middle">0.92</text>
+<rect x="333.0" y="162.0" width="50.0" height="44.0" fill="#DCFCE7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="358.0" y="181.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#065F46" font-weight="bold" text-anchor="middle">稳定</text>
+<text x="358.0" y="196.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#065F46" font-weight="normal" text-anchor="middle">0.94</text>
+<rect x="387.0" y="162.0" width="50.0" height="44.0" fill="#DCFCE7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="412.0" y="181.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#065F46" font-weight="bold" text-anchor="middle">稳定</text>
+<text x="412.0" y="196.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#065F46" font-weight="normal" text-anchor="middle">0.94</text>
+<text x="105.0" y="236.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="11" fill="#0F172A" font-weight="normal" text-anchor="end">480 / 1920</text>
+<rect x="117.0" y="210.0" width="50.0" height="44.0" fill="#FEE2E2" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="142.0" y="229.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#991B1B" font-weight="bold" text-anchor="middle">发散</text>
+<text x="142.0" y="244.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#991B1B" font-weight="normal" text-anchor="middle">s=9</text>
+<rect x="171.0" y="210.0" width="50.0" height="44.0" fill="#FEE2E2" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="196.0" y="229.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#991B1B" font-weight="bold" text-anchor="middle">发散</text>
+<text x="196.0" y="244.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#991B1B" font-weight="normal" text-anchor="middle">s=11</text>
+<rect x="225.0" y="210.0" width="50.0" height="44.0" fill="#FEE2E2" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="250.0" y="229.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#991B1B" font-weight="bold" text-anchor="middle">发散</text>
+<text x="250.0" y="244.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#991B1B" font-weight="normal" text-anchor="middle">s=17</text>
+<rect x="279.0" y="210.0" width="50.0" height="44.0" fill="#FEF3C7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="304.0" y="229.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#92400E" font-weight="bold" text-anchor="middle">退化</text>
+<text x="304.0" y="244.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#92400E" font-weight="normal" text-anchor="middle">0.14</text>
+<rect x="333.0" y="210.0" width="50.0" height="44.0" fill="#DCFCE7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="358.0" y="229.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#065F46" font-weight="bold" text-anchor="middle">稳定</text>
+<text x="358.0" y="244.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#065F46" font-weight="normal" text-anchor="middle">0.97</text>
+<rect x="387.0" y="210.0" width="50.0" height="44.0" fill="#DCFCE7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="412.0" y="229.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#065F46" font-weight="bold" text-anchor="middle">稳定</text>
+<text x="412.0" y="244.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#065F46" font-weight="normal" text-anchor="middle">0.97</text>
+<text x="105.0" y="284.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="11" fill="#0F172A" font-weight="normal" text-anchor="end">2k / 8k</text>
+<rect x="117.0" y="258.0" width="50.0" height="44.0" fill="#FEE2E2" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="142.0" y="277.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#991B1B" font-weight="bold" text-anchor="middle">发散</text>
+<text x="142.0" y="292.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#991B1B" font-weight="normal" text-anchor="middle">s=7</text>
+<rect x="171.0" y="258.0" width="50.0" height="44.0" fill="#FEE2E2" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="196.0" y="277.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#991B1B" font-weight="bold" text-anchor="middle">发散</text>
+<text x="196.0" y="292.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#991B1B" font-weight="normal" text-anchor="middle">s=8</text>
+<rect x="225.0" y="258.0" width="50.0" height="44.0" fill="#FEE2E2" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="250.0" y="277.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#991B1B" font-weight="bold" text-anchor="middle">发散</text>
+<text x="250.0" y="292.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#991B1B" font-weight="normal" text-anchor="middle">s=11</text>
+<rect x="279.0" y="258.0" width="50.0" height="44.0" fill="#FEE2E2" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="304.0" y="277.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#991B1B" font-weight="bold" text-anchor="middle">发散</text>
+<text x="304.0" y="292.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#991B1B" font-weight="normal" text-anchor="middle">s=16</text>
+<rect x="333.0" y="258.0" width="50.0" height="44.0" fill="#FEE2E2" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="358.0" y="277.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#991B1B" font-weight="bold" text-anchor="middle">发散</text>
+<text x="358.0" y="292.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#991B1B" font-weight="normal" text-anchor="middle">s=82</text>
+<rect x="387.0" y="258.0" width="50.0" height="44.0" fill="#DCFCE7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="412.0" y="277.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#065F46" font-weight="bold" text-anchor="middle">稳定</text>
+<text x="412.0" y="292.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#065F46" font-weight="normal" text-anchor="middle">0.99</text>
+<text x="105.0" y="332.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="11" fill="#0F172A" font-weight="normal" text-anchor="end">10k / 40k</text>
+<rect x="117.0" y="306.0" width="50.0" height="44.0" fill="#FEE2E2" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="142.0" y="325.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#991B1B" font-weight="bold" text-anchor="middle">发散</text>
+<text x="142.0" y="340.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#991B1B" font-weight="normal" text-anchor="middle">s=6</text>
+<rect x="171.0" y="306.0" width="50.0" height="44.0" fill="#FEE2E2" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="196.0" y="325.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#991B1B" font-weight="bold" text-anchor="middle">发散</text>
+<text x="196.0" y="340.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#991B1B" font-weight="normal" text-anchor="middle">s=6</text>
+<rect x="225.0" y="306.0" width="50.0" height="44.0" fill="#FEE2E2" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="250.0" y="325.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#991B1B" font-weight="bold" text-anchor="middle">发散</text>
+<text x="250.0" y="340.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#991B1B" font-weight="normal" text-anchor="middle">s=8</text>
+<rect x="279.0" y="306.0" width="50.0" height="44.0" fill="#FEE2E2" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="304.0" y="325.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#991B1B" font-weight="bold" text-anchor="middle">发散</text>
+<text x="304.0" y="340.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#991B1B" font-weight="normal" text-anchor="middle">s=10</text>
+<rect x="333.0" y="306.0" width="50.0" height="44.0" fill="#FEE2E2" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="358.0" y="325.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#991B1B" font-weight="bold" text-anchor="middle">发散</text>
+<text x="358.0" y="340.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#991B1B" font-weight="normal" text-anchor="middle">s=15</text>
+<rect x="387.0" y="306.0" width="50.0" height="44.0" fill="#FEE2E2" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="412.0" y="325.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#991B1B" font-weight="bold" text-anchor="middle">发散</text>
+<text x="412.0" y="340.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#991B1B" font-weight="normal" text-anchor="middle">s=38</text>
+<text x="277.0" y="374.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11.5" fill="#475569" font-weight="normal" text-anchor="middle">Δt (s)</text>
+<text x="652.0" y="86.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="14" fill="#0F172A" font-weight="bold" text-anchor="middle">XPBD (c = 0, 5 iters)</text>
+<text x="517.0" y="106.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="11" fill="#475569" font-weight="normal" text-anchor="middle">1/20</text>
+<text x="571.0" y="106.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="11" fill="#475569" font-weight="normal" text-anchor="middle">1/30</text>
+<text x="625.0" y="106.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="11" fill="#475569" font-weight="normal" text-anchor="middle">1/60</text>
+<text x="679.0" y="106.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="11" fill="#475569" font-weight="normal" text-anchor="middle">1/120</text>
+<text x="733.0" y="106.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="11" fill="#475569" font-weight="normal" text-anchor="middle">1/240</text>
+<text x="787.0" y="106.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="11" fill="#475569" font-weight="normal" text-anchor="middle">1/480</text>
+<rect x="492.0" y="114.0" width="50.0" height="44.0" fill="#FEF3C7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="517.0" y="133.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#92400E" font-weight="bold" text-anchor="middle">退化</text>
+<text x="517.0" y="148.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#92400E" font-weight="normal" text-anchor="middle">0.61</text>
+<rect x="546.0" y="114.0" width="50.0" height="44.0" fill="#DCFCE7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="571.0" y="133.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#065F46" font-weight="bold" text-anchor="middle">稳定</text>
+<text x="571.0" y="148.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#065F46" font-weight="normal" text-anchor="middle">0.77</text>
+<rect x="600.0" y="114.0" width="50.0" height="44.0" fill="#DCFCE7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="625.0" y="133.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#065F46" font-weight="bold" text-anchor="middle">稳定</text>
+<text x="625.0" y="148.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#065F46" font-weight="normal" text-anchor="middle">0.91</text>
+<rect x="654.0" y="114.0" width="50.0" height="44.0" fill="#DCFCE7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="679.0" y="133.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#065F46" font-weight="bold" text-anchor="middle">稳定</text>
+<text x="679.0" y="148.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#065F46" font-weight="normal" text-anchor="middle">0.96</text>
+<rect x="708.0" y="114.0" width="50.0" height="44.0" fill="#DCFCE7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="733.0" y="133.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#065F46" font-weight="bold" text-anchor="middle">稳定</text>
+<text x="733.0" y="148.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#065F46" font-weight="normal" text-anchor="middle">0.99</text>
+<rect x="762.0" y="114.0" width="50.0" height="44.0" fill="#DCFCE7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="787.0" y="133.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#065F46" font-weight="bold" text-anchor="middle">稳定</text>
+<text x="787.0" y="148.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#065F46" font-weight="normal" text-anchor="middle">1.00</text>
+<rect x="492.0" y="162.0" width="50.0" height="44.0" fill="#FEF3C7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="517.0" y="181.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#92400E" font-weight="bold" text-anchor="middle">退化</text>
+<text x="517.0" y="196.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#92400E" font-weight="normal" text-anchor="middle">0.61</text>
+<rect x="546.0" y="162.0" width="50.0" height="44.0" fill="#DCFCE7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="571.0" y="181.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#065F46" font-weight="bold" text-anchor="middle">稳定</text>
+<text x="571.0" y="196.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#065F46" font-weight="normal" text-anchor="middle">0.77</text>
+<rect x="600.0" y="162.0" width="50.0" height="44.0" fill="#DCFCE7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="625.0" y="181.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#065F46" font-weight="bold" text-anchor="middle">稳定</text>
+<text x="625.0" y="196.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#065F46" font-weight="normal" text-anchor="middle">0.91</text>
+<rect x="654.0" y="162.0" width="50.0" height="44.0" fill="#DCFCE7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="679.0" y="181.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#065F46" font-weight="bold" text-anchor="middle">稳定</text>
+<text x="679.0" y="196.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#065F46" font-weight="normal" text-anchor="middle">0.96</text>
+<rect x="708.0" y="162.0" width="50.0" height="44.0" fill="#DCFCE7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="733.0" y="181.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#065F46" font-weight="bold" text-anchor="middle">稳定</text>
+<text x="733.0" y="196.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#065F46" font-weight="normal" text-anchor="middle">0.99</text>
+<rect x="762.0" y="162.0" width="50.0" height="44.0" fill="#DCFCE7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="787.0" y="181.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#065F46" font-weight="bold" text-anchor="middle">稳定</text>
+<text x="787.0" y="196.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#065F46" font-weight="normal" text-anchor="middle">1.00</text>
+<rect x="492.0" y="210.0" width="50.0" height="44.0" fill="#FEF3C7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="517.0" y="229.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#92400E" font-weight="bold" text-anchor="middle">退化</text>
+<text x="517.0" y="244.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#92400E" font-weight="normal" text-anchor="middle">0.61</text>
+<rect x="546.0" y="210.0" width="50.0" height="44.0" fill="#DCFCE7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="571.0" y="229.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#065F46" font-weight="bold" text-anchor="middle">稳定</text>
+<text x="571.0" y="244.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#065F46" font-weight="normal" text-anchor="middle">0.77</text>
+<rect x="600.0" y="210.0" width="50.0" height="44.0" fill="#DCFCE7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="625.0" y="229.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#065F46" font-weight="bold" text-anchor="middle">稳定</text>
+<text x="625.0" y="244.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#065F46" font-weight="normal" text-anchor="middle">0.91</text>
+<rect x="654.0" y="210.0" width="50.0" height="44.0" fill="#DCFCE7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="679.0" y="229.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#065F46" font-weight="bold" text-anchor="middle">稳定</text>
+<text x="679.0" y="244.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#065F46" font-weight="normal" text-anchor="middle">0.96</text>
+<rect x="708.0" y="210.0" width="50.0" height="44.0" fill="#DCFCE7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="733.0" y="229.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#065F46" font-weight="bold" text-anchor="middle">稳定</text>
+<text x="733.0" y="244.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#065F46" font-weight="normal" text-anchor="middle">0.99</text>
+<rect x="762.0" y="210.0" width="50.0" height="44.0" fill="#DCFCE7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="787.0" y="229.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#065F46" font-weight="bold" text-anchor="middle">稳定</text>
+<text x="787.0" y="244.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#065F46" font-weight="normal" text-anchor="middle">1.00</text>
+<rect x="492.0" y="258.0" width="50.0" height="44.0" fill="#FEF3C7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="517.0" y="277.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#92400E" font-weight="bold" text-anchor="middle">退化</text>
+<text x="517.0" y="292.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#92400E" font-weight="normal" text-anchor="middle">0.61</text>
+<rect x="546.0" y="258.0" width="50.0" height="44.0" fill="#DCFCE7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="571.0" y="277.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#065F46" font-weight="bold" text-anchor="middle">稳定</text>
+<text x="571.0" y="292.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#065F46" font-weight="normal" text-anchor="middle">0.77</text>
+<rect x="600.0" y="258.0" width="50.0" height="44.0" fill="#DCFCE7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="625.0" y="277.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#065F46" font-weight="bold" text-anchor="middle">稳定</text>
+<text x="625.0" y="292.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#065F46" font-weight="normal" text-anchor="middle">0.91</text>
+<rect x="654.0" y="258.0" width="50.0" height="44.0" fill="#DCFCE7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="679.0" y="277.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#065F46" font-weight="bold" text-anchor="middle">稳定</text>
+<text x="679.0" y="292.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#065F46" font-weight="normal" text-anchor="middle">0.96</text>
+<rect x="708.0" y="258.0" width="50.0" height="44.0" fill="#DCFCE7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="733.0" y="277.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#065F46" font-weight="bold" text-anchor="middle">稳定</text>
+<text x="733.0" y="292.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#065F46" font-weight="normal" text-anchor="middle">0.99</text>
+<rect x="762.0" y="258.0" width="50.0" height="44.0" fill="#DCFCE7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="787.0" y="277.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#065F46" font-weight="bold" text-anchor="middle">稳定</text>
+<text x="787.0" y="292.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#065F46" font-weight="normal" text-anchor="middle">1.00</text>
+<rect x="492.0" y="306.0" width="50.0" height="44.0" fill="#FEF3C7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="517.0" y="325.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#92400E" font-weight="bold" text-anchor="middle">退化</text>
+<text x="517.0" y="340.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#92400E" font-weight="normal" text-anchor="middle">0.61</text>
+<rect x="546.0" y="306.0" width="50.0" height="44.0" fill="#DCFCE7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="571.0" y="325.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#065F46" font-weight="bold" text-anchor="middle">稳定</text>
+<text x="571.0" y="340.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#065F46" font-weight="normal" text-anchor="middle">0.77</text>
+<rect x="600.0" y="306.0" width="50.0" height="44.0" fill="#DCFCE7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="625.0" y="325.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#065F46" font-weight="bold" text-anchor="middle">稳定</text>
+<text x="625.0" y="340.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#065F46" font-weight="normal" text-anchor="middle">0.91</text>
+<rect x="654.0" y="306.0" width="50.0" height="44.0" fill="#DCFCE7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="679.0" y="325.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#065F46" font-weight="bold" text-anchor="middle">稳定</text>
+<text x="679.0" y="340.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#065F46" font-weight="normal" text-anchor="middle">0.96</text>
+<rect x="708.0" y="306.0" width="50.0" height="44.0" fill="#DCFCE7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="733.0" y="325.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#065F46" font-weight="bold" text-anchor="middle">稳定</text>
+<text x="733.0" y="340.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#065F46" font-weight="normal" text-anchor="middle">0.99</text>
+<rect x="762.0" y="306.0" width="50.0" height="44.0" fill="#DCFCE7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="787.0" y="325.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#065F46" font-weight="bold" text-anchor="middle">稳定</text>
+<text x="787.0" y="340.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#065F46" font-weight="normal" text-anchor="middle">1.00</text>
+<text x="652.0" y="374.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11.5" fill="#475569" font-weight="normal" text-anchor="middle">Δt (s)</text>
+<text x="1027.0" y="86.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="14" fill="#0F172A" font-weight="bold" text-anchor="middle">VBD (5 iters)</text>
+<text x="892.0" y="106.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="11" fill="#475569" font-weight="normal" text-anchor="middle">1/20</text>
+<text x="946.0" y="106.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="11" fill="#475569" font-weight="normal" text-anchor="middle">1/30</text>
+<text x="1000.0" y="106.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="11" fill="#475569" font-weight="normal" text-anchor="middle">1/60</text>
+<text x="1054.0" y="106.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="11" fill="#475569" font-weight="normal" text-anchor="middle">1/120</text>
+<text x="1108.0" y="106.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="11" fill="#475569" font-weight="normal" text-anchor="middle">1/240</text>
+<text x="1162.0" y="106.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="11" fill="#475569" font-weight="normal" text-anchor="middle">1/480</text>
+<rect x="867.0" y="114.0" width="50.0" height="44.0" fill="#DCFCE7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="892.0" y="133.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#065F46" font-weight="bold" text-anchor="middle">稳定</text>
+<text x="892.0" y="148.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#065F46" font-weight="normal" text-anchor="middle">0.89</text>
+<rect x="921.0" y="114.0" width="50.0" height="44.0" fill="#DCFCE7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="946.0" y="133.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#065F46" font-weight="bold" text-anchor="middle">稳定</text>
+<text x="946.0" y="148.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#065F46" font-weight="normal" text-anchor="middle">0.89</text>
+<rect x="975.0" y="114.0" width="50.0" height="44.0" fill="#DCFCE7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="1000.0" y="133.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#065F46" font-weight="bold" text-anchor="middle">稳定</text>
+<text x="1000.0" y="148.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#065F46" font-weight="normal" text-anchor="middle">0.88</text>
+<rect x="1029.0" y="114.0" width="50.0" height="44.0" fill="#DCFCE7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="1054.0" y="133.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#065F46" font-weight="bold" text-anchor="middle">稳定</text>
+<text x="1054.0" y="148.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#065F46" font-weight="normal" text-anchor="middle">0.87</text>
+<rect x="1083.0" y="114.0" width="50.0" height="44.0" fill="#DCFCE7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="1108.0" y="133.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#065F46" font-weight="bold" text-anchor="middle">稳定</text>
+<text x="1108.0" y="148.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#065F46" font-weight="normal" text-anchor="middle">0.86</text>
+<rect x="1137.0" y="114.0" width="50.0" height="44.0" fill="#DCFCE7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="1162.0" y="133.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#065F46" font-weight="bold" text-anchor="middle">稳定</text>
+<text x="1162.0" y="148.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#065F46" font-weight="normal" text-anchor="middle">0.86</text>
+<rect x="867.0" y="162.0" width="50.0" height="44.0" fill="#DCFCE7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="892.0" y="181.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#065F46" font-weight="bold" text-anchor="middle">稳定</text>
+<text x="892.0" y="196.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#065F46" font-weight="normal" text-anchor="middle">0.95</text>
+<rect x="921.0" y="162.0" width="50.0" height="44.0" fill="#DCFCE7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="946.0" y="181.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#065F46" font-weight="bold" text-anchor="middle">稳定</text>
+<text x="946.0" y="196.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#065F46" font-weight="normal" text-anchor="middle">0.96</text>
+<rect x="975.0" y="162.0" width="50.0" height="44.0" fill="#DCFCE7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="1000.0" y="181.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#065F46" font-weight="bold" text-anchor="middle">稳定</text>
+<text x="1000.0" y="196.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#065F46" font-weight="normal" text-anchor="middle">0.96</text>
+<rect x="1029.0" y="162.0" width="50.0" height="44.0" fill="#DCFCE7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="1054.0" y="181.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#065F46" font-weight="bold" text-anchor="middle">稳定</text>
+<text x="1054.0" y="196.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#065F46" font-weight="normal" text-anchor="middle">0.95</text>
+<rect x="1083.0" y="162.0" width="50.0" height="44.0" fill="#DCFCE7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="1108.0" y="181.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#065F46" font-weight="bold" text-anchor="middle">稳定</text>
+<text x="1108.0" y="196.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#065F46" font-weight="normal" text-anchor="middle">0.95</text>
+<rect x="1137.0" y="162.0" width="50.0" height="44.0" fill="#DCFCE7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="1162.0" y="181.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#065F46" font-weight="bold" text-anchor="middle">稳定</text>
+<text x="1162.0" y="196.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#065F46" font-weight="normal" text-anchor="middle">0.95</text>
+<rect x="867.0" y="210.0" width="50.0" height="44.0" fill="#DCFCE7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="892.0" y="229.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#065F46" font-weight="bold" text-anchor="middle">稳定</text>
+<text x="892.0" y="244.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#065F46" font-weight="normal" text-anchor="middle">0.96</text>
+<rect x="921.0" y="210.0" width="50.0" height="44.0" fill="#DCFCE7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="946.0" y="229.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#065F46" font-weight="bold" text-anchor="middle">稳定</text>
+<text x="946.0" y="244.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#065F46" font-weight="normal" text-anchor="middle">0.97</text>
+<rect x="975.0" y="210.0" width="50.0" height="44.0" fill="#DCFCE7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="1000.0" y="229.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#065F46" font-weight="bold" text-anchor="middle">稳定</text>
+<text x="1000.0" y="244.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#065F46" font-weight="normal" text-anchor="middle">0.98</text>
+<rect x="1029.0" y="210.0" width="50.0" height="44.0" fill="#DCFCE7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="1054.0" y="229.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#065F46" font-weight="bold" text-anchor="middle">稳定</text>
+<text x="1054.0" y="244.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#065F46" font-weight="normal" text-anchor="middle">0.98</text>
+<rect x="1083.0" y="210.0" width="50.0" height="44.0" fill="#DCFCE7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="1108.0" y="229.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#065F46" font-weight="bold" text-anchor="middle">稳定</text>
+<text x="1108.0" y="244.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#065F46" font-weight="normal" text-anchor="middle">0.98</text>
+<rect x="1137.0" y="210.0" width="50.0" height="44.0" fill="#DCFCE7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="1162.0" y="229.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#065F46" font-weight="bold" text-anchor="middle">稳定</text>
+<text x="1162.0" y="244.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#065F46" font-weight="normal" text-anchor="middle">0.98</text>
+<rect x="867.0" y="258.0" width="50.0" height="44.0" fill="#DCFCE7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="892.0" y="277.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#065F46" font-weight="bold" text-anchor="middle">稳定</text>
+<text x="892.0" y="292.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#065F46" font-weight="normal" text-anchor="middle">0.97</text>
+<rect x="921.0" y="258.0" width="50.0" height="44.0" fill="#DCFCE7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="946.0" y="277.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#065F46" font-weight="bold" text-anchor="middle">稳定</text>
+<text x="946.0" y="292.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#065F46" font-weight="normal" text-anchor="middle">0.98</text>
+<rect x="975.0" y="258.0" width="50.0" height="44.0" fill="#DCFCE7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="1000.0" y="277.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#065F46" font-weight="bold" text-anchor="middle">稳定</text>
+<text x="1000.0" y="292.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#065F46" font-weight="normal" text-anchor="middle">0.99</text>
+<rect x="1029.0" y="258.0" width="50.0" height="44.0" fill="#DCFCE7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="1054.0" y="277.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#065F46" font-weight="bold" text-anchor="middle">稳定</text>
+<text x="1054.0" y="292.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#065F46" font-weight="normal" text-anchor="middle">0.99</text>
+<rect x="1083.0" y="258.0" width="50.0" height="44.0" fill="#DCFCE7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="1108.0" y="277.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#065F46" font-weight="bold" text-anchor="middle">稳定</text>
+<text x="1108.0" y="292.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#065F46" font-weight="normal" text-anchor="middle">0.99</text>
+<rect x="1137.0" y="258.0" width="50.0" height="44.0" fill="#DCFCE7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="1162.0" y="277.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#065F46" font-weight="bold" text-anchor="middle">稳定</text>
+<text x="1162.0" y="292.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#065F46" font-weight="normal" text-anchor="middle">0.99</text>
+<rect x="867.0" y="306.0" width="50.0" height="44.0" fill="#DCFCE7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="892.0" y="325.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#065F46" font-weight="bold" text-anchor="middle">稳定</text>
+<text x="892.0" y="340.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#065F46" font-weight="normal" text-anchor="middle">0.98</text>
+<rect x="921.0" y="306.0" width="50.0" height="44.0" fill="#DCFCE7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="946.0" y="325.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#065F46" font-weight="bold" text-anchor="middle">稳定</text>
+<text x="946.0" y="340.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#065F46" font-weight="normal" text-anchor="middle">0.98</text>
+<rect x="975.0" y="306.0" width="50.0" height="44.0" fill="#DCFCE7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="1000.0" y="325.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#065F46" font-weight="bold" text-anchor="middle">稳定</text>
+<text x="1000.0" y="340.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#065F46" font-weight="normal" text-anchor="middle">0.99</text>
+<rect x="1029.0" y="306.0" width="50.0" height="44.0" fill="#DCFCE7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="1054.0" y="325.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#065F46" font-weight="bold" text-anchor="middle">稳定</text>
+<text x="1054.0" y="340.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#065F46" font-weight="normal" text-anchor="middle">1.00</text>
+<rect x="1083.0" y="306.0" width="50.0" height="44.0" fill="#DCFCE7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="1108.0" y="325.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#065F46" font-weight="bold" text-anchor="middle">稳定</text>
+<text x="1108.0" y="340.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#065F46" font-weight="normal" text-anchor="middle">1.00</text>
+<rect x="1137.0" y="306.0" width="50.0" height="44.0" fill="#DCFCE7" stroke="#FFFFFF" stroke-width="1.5" rx="4"/>
+<text x="1162.0" y="325.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#065F46" font-weight="bold" text-anchor="middle">稳定</text>
+<text x="1162.0" y="340.0" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10" fill="#065F46" font-weight="normal" text-anchor="middle">1.00</text>
+<text x="1027.0" y="374.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11.5" fill="#475569" font-weight="normal" text-anchor="middle">Δt (s)</text>
+<text x="32.0" y="232.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="12" fill="#475569" font-weight="normal" text-anchor="middle" transform="rotate(-90,32.0,232.0)">μ / λ</text>
+<rect x="115.0" y="401.0" width="16.0" height="13.0" fill="#DCFCE7" stroke="#065F46" stroke-width="1" rx="3"/>
+<text x="137.0" y="412.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11.5" fill="#475569" font-weight="normal" text-anchor="start">稳定（min J &gt; 0 且 V/V₀ ≥ 0.65）</text>
+<rect x="450.0" y="401.0" width="16.0" height="13.0" fill="#FEF3C7" stroke="#92400E" stroke-width="1" rx="3"/>
+<text x="472.0" y="412.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11.5" fill="#475569" font-weight="normal" text-anchor="start">退化（min J ≤ 0 或 V/V₀ &lt; 0.65）</text>
+<rect x="785.0" y="401.0" width="16.0" height="13.0" fill="#FEE2E2" stroke="#991B1B" stroke-width="1" rx="3"/>
+<text x="807.0" y="412.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11.5" fill="#475569" font-weight="normal" text-anchor="start">发散（非有限值或 |x| &gt; 50）</text>
+</svg>

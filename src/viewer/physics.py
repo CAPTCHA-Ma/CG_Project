@@ -29,6 +29,8 @@ from .core import Body, Grab, SPHERE_LEVELS, SUBSTEPS
 
 
 MATERIALS = {
+    # Offline pour: low shear resistance with a larger volume penalty.
+    "gel": StableNeoHookean(25, 1100),
     "soft": StableNeoHookean(35, 140),
     "standard": StableNeoHookean(120, 480),
     "firm": StableNeoHookean(480, 1920),
@@ -109,6 +111,8 @@ class Solid(Body):
         material = MATERIALS[stiffness]
         self.solver = VBD_Solver.from_mesh_data(
             mesh, mu=material.mu, lambda_=material.lambda_, damping=0.008, backend=backend,
+            min_j=mesh.get("min_j", 1e-6),
+            material_scale=mesh.get("material_scale"),
             fixed_vertices=fixed_vertices,
         )
         # Lumped masses at the solver's default density of 1 kg/m鲁.
@@ -462,7 +466,11 @@ class VBDSimulation:
     def __init__(self, mesh=None, *, backend="cpu", iterations=2, obstacle=None,
                  subdivisions=1, single_sphere=False, proxy_model="adaptive",
                  sphere_friction=0., sphere_eps=GROUND_EPS, host_spheres=False, sync_display=True,
-                 batch_mode="reference", substeps=1):
+                 batch_mode="reference", substeps=1, sphere_specs=None, sphere_factory=sphere_mesh,
+                 obstacle_eps=1e-8, obstacle_k=2000., lagged_friction=False):
+        self.sphere_factory = sphere_factory
+        if sphere_specs is not None and (mesh is not None or single_sphere or not sphere_specs):
+            raise ValueError("sphere_specs requires a nonempty, standalone sphere scene")
         if substeps is not None and substeps not in SUBSTEPS:
             raise ValueError("substeps must be 1, 2, 4 or None")
         self.substeps = substeps
@@ -495,7 +503,7 @@ class VBDSimulation:
                 self.solids.append(Solid(archive, Path(mesh).stem, (0.2, 0.4, 0.91),
                                          "standard", backend, resident=self.device_spheres))
         else:
-            spheres = [
+            spheres = sphere_specs if sphere_specs is not None else [
                 ((-1.15, 1.24, 0.08), 0.88, (0.20, 0.40, 0.91), "standard"),
                 ((-0.15, 2.76, -0.18), 0.69, (0.99, 0.42, 0.23), "soft"),
                 ((1.44, 0.85, 0.23), 0.62, (0.57, 0.39, 0.90), "firm"),
@@ -516,10 +524,13 @@ class VBDSimulation:
             with np.load(obstacle, allow_pickle=False) as archive:
                 if backend == "cuda":
                     self.device_obstacle = make_sdf_device_contact(
-                        archive, friction_mu=0.32, upload_dtype=np.float32)
+                        archive, friction_mu=0.32, upload_dtype=np.float32, eps_u=obstacle_eps,
+                        k_sdf=obstacle_k, lagged_friction=lagged_friction)
                 else:
                     query = make_sdf_query_from_mesh_data(archive)
-                    self.obstacle_contact = make_contact_batch(sdf_query=query, friction_mu=0.32)
+                    self.obstacle_contact = make_contact_batch(sdf_query=query, friction_mu=0.32,
+                                                               sdf_eps_u=obstacle_eps, k_sdf=obstacle_k,
+                                                               lagged_friction=lagged_friction)
                 points = archive["vertices"][archive["surface_indices"]]
                 self.bodies.append(Body(Path(obstacle).stem, points, archive["surface_F"],
                                         np.zeros_like(points), (0.4, 0.65, 0.75), 0, dynamic=False))
@@ -537,7 +548,7 @@ class VBDSimulation:
     def _build_spheres(self, subdivisions):
         if subdivisions > max(SPHERE_LEVELS.values()):
             raise ValueError("built-in viewer spheres support at most 1280 faces")
-        return [Solid(sphere_mesh(center, radius, subdivisions), f"Sphere {i + 1:02}",
+        return [Solid(self.sphere_factory(center, radius, subdivisions), f"Sphere {i + 1:02}",
                       color, stiffness, self.backend, resident=self.device_spheres)
                 for i, (center, radius, color, stiffness) in enumerate(self._spheres)]
 

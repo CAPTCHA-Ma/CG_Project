@@ -143,7 +143,8 @@ extern "C" __global__ void relax_color(
     const Real *predicted, const Real *previous_f, const Real *previous_cof,
     const Real *forces, const Real *contact_hessians, int has_contact,
     Real inv_dt2, Real mu, Real lambda, Real damping_rate, Real min_j,
-    Real relative_floor, Real *x, Real *f, const int *vertex_owner, const Real *materials
+    Real relative_floor, Real *x, Real *f, const int *vertex_owner, const Real *materials,
+    const Real *material_scale
 ) {
     int row = blockIdx.x * blockDim.x + threadIdx.x;
     if (row >= count) return;
@@ -154,6 +155,7 @@ extern "C" __global__ void relax_color(
         mu = materials[2 * body];
         lambda = materials[2 * body + 1];
     }
+    const Real base_mu = mu, base_lambda = lambda;
     Real inertia = masses[vertex] * inv_dt2;
     Real g[3];
     Real h[9] = {inertia, 0, 0, 0, inertia, 0, 0, 0, inertia};
@@ -168,6 +170,10 @@ extern "C" __global__ void relax_color(
     }
     for (int entry = offsets[row]; entry < offsets[row + 1]; ++entry) {
         int elem = elements[entry];
+        if (material_scale) {
+            mu = base_mu * material_scale[2 * elem];
+            lambda = base_lambda * material_scale[2 * elem + 1];
+        }
         const Real *b = shape_gradients + 3 * entry;
         const Real *current = f + 9 * elem;
         Real vol = volumes[elem];

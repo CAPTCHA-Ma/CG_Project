@@ -52,6 +52,8 @@ class CudaSolver:
         self._tets = cp.asarray(solver._tets, dtype=cp.int32)
         self._dm_inv = cp.asarray(solver._shape_gradients[:, 1:], dtype=self.real, order="C")
         self._volumes = cp.asarray(solver._volumes, dtype=self.real)
+        self._material_scale = (np.uint64(0) if solver._material_scale is None else
+                                cp.asarray(solver._material_scale, dtype=self.real, order="C"))
         self._masses = cp.asarray(solver._masses, dtype=self.real)
         self._fixed = cp.asarray(solver._fixed[:, None])
         self._batches = [self._upload_batch(batch) for batch in solver._batches]
@@ -169,7 +171,8 @@ class CudaSolver:
                     hessian = hessian + contact_hessian if host_contacts else contact_hessian
                 self._launch(self._relax, count, batch.vertices, batch.offsets, batch.elements,
                              batch.gradients, self._volumes, self._masses, predicted, previous_f,
-                             previous_cof, force, hessian, has_contact, *scalars, x, f, *params)
+                             previous_cof, force, hessian, has_contact, *scalars, x, f, *params,
+                             self._material_scale)
 
         velocity = (x - previous) / real(dt)
         valid_inputs = (cp.isfinite(predicted).all() & cp.isfinite(speed).all())

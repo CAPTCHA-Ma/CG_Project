@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>VBD 对比实验图表索引</title>
+  <style>
+    body {
+      font-family: 'Microsoft YaHei', 'PingFang SC', 'Segoe UI', sans-serif;
+      background: #f1f5f9;
+      color: #0f172a;
+      margin: 0;
+      padding: 28px;
+    }
+    h1 { margin-top: 0; font-size: 24px; }
+    p.sub { color: #475569; margin-bottom: 24px; font-size: 14px; }
+    .card {
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      padding: 16px;
+      margin-bottom: 22px;
+      max-width: 1240px;
+    }
+    .card h2 {
+      margin: 0 0 10px 0;
+      font-size: 15px;
+      color: #1e293b;
+    }
+    .card img {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+  </style>
+</head>
+<body>
+  <h1>VBD 对比实验图表索引</h1>
+  <p class="sub">数据与复现命令见 <code>docs/presentation_experiments.md</code>。</p>
+
+  <div class="card"><h2>图 1：时间步长与刚度稳定性边界对比</h2><img src="charts/fig1_stability_heatmap.svg" alt="Fig 1" /></div>
+  <div class="card"><h2>图 2：大时间步长自由落体对比（Δt = 1/30 s）</h2><img src="charts/fig2_drop_comparison.svg" alt="Fig 2" /></div>
+  <div class="card"><h2>图 3：极端初态几何恢复过程对比</h2><img src="charts/fig3_scrambled_recovery.svg" alt="Fig 3" /></div>
+  <div class="card"><h2>图 4：VBD 增量势能下降与迭代次数收敛分析</h2><img src="charts/fig4_energy_descent.svg" alt="Fig 4" /></div>
+  <div class="card"><h2>图 5：图着色批次统计</h2><img src="charts/fig5_graph_coloring.svg" alt="Fig 5" /></div>
+  <div class="card"><h2>图 6：GPU 加速比与多软体合批优化对比</h2><img src="charts/fig6_gpu_scaling.svg" alt="Fig 6" /></div>
+  <div class="card"><h2>图 7：216 颗触须球长序列仿真监测（1,260 帧）</h2><img src="charts/fig7_hero_quality.svg" alt="Fig 7" /></div>
+  <div class="card"><h2>图 8：216 颗触须球分区刚度消融对比（第 900 帧）</h2><img src="charts/fig8_regional_stiffness.svg" alt="Fig 8" /></div>
+</body>
+</html>

@@ -138,6 +138,7 @@ def sdf_contact_terms_xp(
     friction_mu=None,
     sdf_threshold=0.05,
     eps_u=1e-8,
+    lagged_friction=False,
 ):
     """Vectorized SDF contact force and Hessian for a batch of points.
 
@@ -193,17 +194,22 @@ def sdf_contact_terms_xp(
             mu = float(friction_mu)
             f_t_raw = -mu * load[:, None] * v_t / denom[:, None]
             c = mu * load / float(dt)
-            safe_speed = xp.where(speed > 1e-12, speed, xp.ones_like(speed))
-            v_hat = v_t / safe_speed[:, None]
-            outer_vh = v_hat[:, :, None] * v_hat[:, None, :]
-            H_slide = c[:, None, None] * (
-                P_t / denom[:, None, None]
-                - (speed / (denom * denom))[:, None, None] * outer_vh
-            )
             H_zero = (c / denom)[:, None, None] * P_t
-            H_raw = xp.where(
-                (speed > 1e-12)[:, None, None], H_slide, H_zero
-            )
+            if lagged_friction:
+                # Freeze the slip denominator for this local Newton block.
+                # This majorizes the sliding Hessian without changing force.
+                H_raw = H_zero
+            else:
+                safe_speed = xp.where(speed > 1e-12, speed, xp.ones_like(speed))
+                v_hat = v_t / safe_speed[:, None]
+                outer_vh = v_hat[:, :, None] * v_hat[:, None, :]
+                H_slide = c[:, None, None] * (
+                    P_t / denom[:, None, None]
+                    - (speed / (denom * denom))[:, None, None] * outer_vh
+                )
+                H_raw = xp.where(
+                    (speed > 1e-12)[:, None, None], H_slide, H_zero
+                )
             active = (d < float(sdf_threshold)) & valid_n & (load > 0.0)
             f_t = xp.where(active[:, None], f_t_raw, zeros_f)
             H_t = xp.where(active[:, None, None], H_raw, zeros_H)
@@ -271,6 +277,7 @@ def make_sdf_device_contact(
     eps_u=1e-8,
     plane_y=None,
     k_plane=1000.0,
+    lagged_friction=False,
 ):
     """Build pure-GPU device contact callback for SDF and optional Y-plane.
 
@@ -338,6 +345,7 @@ def make_sdf_device_contact(
                 friction_mu=friction_mu,
                 sdf_threshold=sdf_threshold,
                 eps_u=eps_u,
+                lagged_friction=lagged_friction,
             )
             force = force + f_sdf
             hessian = hessian + H_sdf

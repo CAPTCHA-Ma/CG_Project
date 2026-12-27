@@ -33,6 +33,11 @@ class BatchLayout:
         self._fixed = np.concatenate([s._fixed for s in self.solvers])
         self._masses = np.concatenate([s._masses for s in self.solvers])
         self._volumes = np.concatenate([s._volumes for s in self.solvers])
+        self._material_scale = None
+        if any(s._material_scale is not None for s in self.solvers):
+            self._material_scale = np.concatenate([
+                s._material_scale if s._material_scale is not None else np.ones((len(s._tets), 2))
+                for s in self.solvers])
         self._shape_gradients = np.concatenate([s._shape_gradients for s in self.solvers])
         self._batches = list(self._merge_colors())
 

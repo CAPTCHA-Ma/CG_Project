@@ -44,25 +44,32 @@ class StableNeoHookean:
         if not np.isfinite(self.lambda_) or self.lambda_ <= 0:
             raise ValueError("lambda_ must be finite and strictly positive")
 
-    def energy(self, F: Array, volume: Array) -> Array:
+    def coefficients(self, scale):
+        if scale is None:
+            return np.asarray(self.mu), np.asarray(self.lambda_)
+        return self.mu * scale[..., 0], self.lambda_ * scale[..., 1]
+
+    def energy(self, F: Array, volume: Array, scale=None) -> Array:
+        mu, lam = self.coefficients(scale)
         volume_change = np.linalg.det(F) - 1
         stretch = np.sum(F * F, axis=(-2, -1)) - 3
-        return volume * (0.5 * self.mu * stretch - self.mu * volume_change
-                         + 0.5 * self.lambda_ * volume_change**2)
+        return volume * (0.5 * mu * stretch - mu * volume_change
+                         + 0.5 * lam * volume_change**2)
 
-    def vertex_terms(self, F: Array, shape_gradient: Array, volume: Array):
+    def vertex_terms(self, F: Array, shape_gradient: Array, volume: Array, scale=None):
         """Return per-element gradient, diagonal Hessian block, J and dJ/dx_i."""
+        mu, lam = self.coefficients(scale)
         cofactor = _cofactor(F)
         J = _determinant(F, cofactor)
         dJ = np.einsum("...ij,...j->...i", cofactor, shape_gradient)
         stretch_derivative = np.einsum("...ij,...j->...i", F, shape_gradient)
-        gradient = (self.mu * stretch_derivative
-                    + (self.lambda_ * (J - 1) - self.mu)[..., None] * dJ)
+        gradient = (mu[..., None] * stretch_derivative
+                    + (lam * (J - 1) - mu)[..., None] * dJ)
         # Varying a single vertex changes F by a rank-one matrix, so J is
         # affine in that vertex and its second derivative in this block is zero.
         norm_squared = np.sum(shape_gradient**2, axis=-1)
-        hessian = (self.mu * norm_squared[..., None, None] * IDENTITY
-                   + self.lambda_ * dJ[..., :, None] * dJ[..., None, :])
+        hessian = ((mu * norm_squared)[..., None, None] * IDENTITY
+                   + lam[..., None, None] * dJ[..., :, None] * dJ[..., None, :])
         volume = np.asarray(volume)
         return (volume[..., None] * gradient,
                 volume[..., None, None] * hessian, J, dJ)
@@ -155,6 +162,7 @@ class VBD_Solver:
         *,
         mu: float,
         lambda_: float,
+        material_scale: Optional[Array] = None,
         dm_inv: Optional[Array] = None,
         volumes: Optional[Array] = None,
         color_groups: Optional[Iterable[Array]] = None,
@@ -179,6 +187,13 @@ class VBD_Solver:
             raise ValueError("tets must contain zero-based vertex indices")
 
         self.material = StableNeoHookean(mu, lambda_)
+        # Per-tet multipliers for (mu, lambda), independent of volume and mass.
+        self._material_scale = None
+        if material_scale is not None:
+            scale = _finite_array("material_scale", material_scale, (len(elements), 2))
+            if np.any(scale <= 0):
+                raise ValueError("material_scale must be positive")
+            self._material_scale = scale.copy(order="C")
         self.vertex_count = len(rest)
         self._tets = elements.astype(np.intp, copy=True)
         edges = rest[self._tets[:, 1:]] - rest[self._tets[:, :1]]
@@ -275,14 +290,19 @@ class VBD_Solver:
         if self._cuda is not None and isinstance(positions, self._cuda.cp.ndarray):
             positions = self._cuda.cp.asnumpy(positions)
         positions = _finite_array("positions", positions, (self.vertex_count, 3))
-        return float(np.sum(self.material.energy(self._deformation(positions), self._volumes)))
+        return float(np.sum(self.material.energy(self._deformation(positions), self._volumes,
+                                                 self._material_scale)))
+
+    def _scales(self, batch):
+        return None if self._material_scale is None else self._material_scale[batch.elements]
 
     def _damping_blocks(self, F: Array, dt: float) -> Array:
         blocks = np.zeros((self.vertex_count, 3, 3))
         if self.damping:
             for batch in self._batches:
                 _, hessian, _, _ = self.material.vertex_terms(
-                    F[batch.elements], batch.shape_gradients, self._volumes[batch.elements]
+                    F[batch.elements], batch.shape_gradients, self._volumes[batch.elements],
+                    self._scales(batch)
                 )
                 np.add.at(blocks, batch.vertices[batch.rows], (self.damping / dt) * hessian)
         return blocks
@@ -381,8 +401,9 @@ class VBD_Solver:
                 gradient = local_inertia[:, None] * (x[vertices] - predicted[vertices])
                 hessian = local_inertia[:, None, None] * IDENTITY + local_damping
                 local_F = F[batch.elements]
+                scale = self._scales(batch)
                 elastic_g, elastic_h, J, dJ = self.material.vertex_terms(
-                    local_F, batch.shape_gradients, self._volumes[batch.elements]
+                    local_F, batch.shape_gradients, self._volumes[batch.elements], scale
                 )
                 if self.damping:
                     # Rayleigh stiffness damping uses the element deformation increment.
@@ -391,8 +412,9 @@ class VBD_Solver:
                     cofactor = previous_cofactor[batch.elements]
                     delta_F = local_F - previous_F[batch.elements]
                     delta_J = np.sum(cofactor * delta_F, axis=(1, 2))
-                    damping_stress = (self.material.mu * delta_F
-                                      + self.material.lambda_ * delta_J[:, None, None] * cofactor)
+                    mu, lam = self.material.coefficients(scale)
+                    damping_stress = (mu[..., None, None] * delta_F
+                                      + (lam * delta_J)[:, None, None] * cofactor)
                     damping_g = np.einsum("nij,nj->ni", damping_stress, batch.shape_gradients)
                     elastic_g += (self.damping / dt) * self._volumes[batch.elements, None] * damping_g
                 np.add.at(gradient, batch.rows, elastic_g)

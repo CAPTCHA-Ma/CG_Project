@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="405" viewBox="0 0 1200 405">
+<rect width="1200" height="405" fill="#FFFFFF" rx="8"/>
+<text x="32.0" y="34.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="18" fill="#0F172A" font-weight="bold" text-anchor="start">216 颗触须球分区刚度消融对比（第 900 帧）</text>
+<text x="32.0" y="55.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="12" fill="#475569" font-weight="normal" text-anchor="start">A：均匀 120/480；B：均匀 40/600；C：球芯 40/600、触须 12/180</text>
+<rect x="58.0" y="104.0" width="250.0" height="240.0" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1" rx="0"/>
+<text x="183.0" y="94.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="12.5" fill="#0F172A" font-weight="bold" text-anchor="middle">最高球心高度 (m)</text>
+<rect x="78.7" y="150.2" width="42.0" height="193.8" fill="#475569" stroke="none" stroke-width="1" rx="3"/>
+<text x="99.7" y="143.2" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.5" fill="#475569" font-weight="bold" text-anchor="middle">14.5m</text>
+<text x="99.7" y="363.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#0F172A" font-weight="normal" text-anchor="middle">A 组</text>
+<rect x="162.0" y="287.8" width="42.0" height="56.2" fill="#D97706" stroke="none" stroke-width="1" rx="3"/>
+<text x="183.0" y="280.8" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.5" fill="#D97706" font-weight="bold" text-anchor="middle">4.2m</text>
+<text x="183.0" y="363.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#0F172A" font-weight="normal" text-anchor="middle">B 组</text>
+<rect x="245.3" y="273.5" width="42.0" height="70.5" fill="#DB2777" stroke="none" stroke-width="1" rx="3"/>
+<text x="266.3" y="266.5" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.5" fill="#DB2777" font-weight="bold" text-anchor="middle">5.3m</text>
+<text x="266.3" y="363.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#0F172A" font-weight="normal" text-anchor="middle">C 组</text>
+<rect x="344.0" y="104.0" width="250.0" height="240.0" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1" rx="0"/>
+<text x="469.0" y="94.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="12.5" fill="#0F172A" font-weight="bold" text-anchor="middle">首批触须弯曲角 P95 (°)</text>
+<rect x="364.7" y="228.3" width="42.0" height="115.7" fill="#475569" stroke="none" stroke-width="1" rx="3"/>
+<text x="385.7" y="221.3" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.5" fill="#475569" font-weight="bold" text-anchor="middle">29.7°</text>
+<text x="385.7" y="363.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#0F172A" font-weight="normal" text-anchor="middle">A 组</text>
+<rect x="448.0" y="160.5" width="42.0" height="183.5" fill="#D97706" stroke="none" stroke-width="1" rx="3"/>
+<text x="469.0" y="153.5" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.5" fill="#D97706" font-weight="bold" text-anchor="middle">47.2°</text>
+<text x="469.0" y="363.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#0F172A" font-weight="normal" text-anchor="middle">B 组</text>
+<rect x="531.3" y="161.3" width="42.0" height="182.7" fill="#DB2777" stroke="none" stroke-width="1" rx="3"/>
+<text x="552.3" y="154.3" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.5" fill="#DB2777" font-weight="bold" text-anchor="middle">46.9°</text>
+<text x="552.3" y="363.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#0F172A" font-weight="normal" text-anchor="middle">C 组</text>
+<rect x="630.0" y="104.0" width="250.0" height="240.0" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1" rx="0"/>
+<text x="755.0" y="94.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="12.5" fill="#0F172A" font-weight="bold" text-anchor="middle">壶壁最大负距离嵌入 (cm)</text>
+<rect x="650.7" y="255.2" width="42.0" height="88.8" fill="#475569" stroke="none" stroke-width="1" rx="3"/>
+<text x="671.7" y="248.2" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.5" fill="#475569" font-weight="bold" text-anchor="middle">7.5cm</text>
+<text x="671.7" y="363.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#0F172A" font-weight="normal" text-anchor="middle">A 组</text>
+<rect x="734.0" y="167.1" width="42.0" height="176.9" fill="#D97706" stroke="none" stroke-width="1" rx="3"/>
+<text x="755.0" y="160.1" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.5" fill="#D97706" font-weight="bold" text-anchor="middle">14.9cm</text>
+<text x="755.0" y="363.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#0F172A" font-weight="normal" text-anchor="middle">B 组</text>
+<rect x="817.3" y="229.9" width="42.0" height="114.1" fill="#DB2777" stroke="none" stroke-width="1" rx="3"/>
+<text x="838.3" y="222.9" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.5" fill="#DB2777" font-weight="bold" text-anchor="middle">9.6cm</text>
+<text x="838.3" y="363.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#0F172A" font-weight="normal" text-anchor="middle">C 组</text>
+<rect x="916.0" y="104.0" width="250.0" height="240.0" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1" rx="0"/>
+<text x="1041.0" y="94.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="12.5" fill="#0F172A" font-weight="bold" text-anchor="middle">最近邻球心间距中位数 (m)</text>
+<rect x="936.7" y="157.1" width="42.0" height="186.9" fill="#475569" stroke="none" stroke-width="1" rx="3"/>
+<text x="957.7" y="150.1" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.5" fill="#475569" font-weight="bold" text-anchor="middle">1.18m</text>
+<text x="957.7" y="363.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#0F172A" font-weight="normal" text-anchor="middle">A 组</text>
+<rect x="1020.0" y="175.2" width="42.0" height="168.8" fill="#D97706" stroke="none" stroke-width="1" rx="3"/>
+<text x="1041.0" y="168.2" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.5" fill="#D97706" font-weight="bold" text-anchor="middle">1.06m</text>
+<text x="1041.0" y="363.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#0F172A" font-weight="normal" text-anchor="middle">B 组</text>
+<rect x="1103.3" y="180.4" width="42.0" height="163.6" fill="#DB2777" stroke="none" stroke-width="1" rx="3"/>
+<text x="1124.3" y="173.4" font-family="'Cascadia Mono', 'Consolas', monospace" font-size="10.5" fill="#DB2777" font-weight="bold" text-anchor="middle">1.03m</text>
+<text x="1124.3" y="363.0" font-family="'Microsoft YaHei', 'PingFang SC', 'Segoe UI', Arial, sans-serif" font-size="11" fill="#0F172A" font-weight="normal" text-anchor="middle">C 组</text>
+</svg>

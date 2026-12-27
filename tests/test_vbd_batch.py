@@ -49,6 +49,28 @@ def test_global_indices_with_missing_colors():
         BatchLayout(solvers)
 
 
+def test_mixed_regional_material_cpu_cuda_and_batch(gpu):
+    rest = np.array([[0., 0., 0.], [1., 0., 0.], [0., 1., 0.], [0., 0., 1.], [0., 0., -1.]])
+    def build(backend, scale):
+        return VBD_Solver(rest, [[0, 1, 2, 3], [0, 2, 1, 4]], mu=120., lambda_=480.,
+                          material_scale=scale, damping=.008, backend=backend, cuda_dtype="float64")
+    scales = [None, [[.3, 1.2], [.05, .25]]]
+    x = rest.copy()
+    x[0] += [.03, .02, -.01]
+    v = np.zeros_like(rest)
+    v[4, 0] = 2.
+    solvers = [build("cuda", scale) for scale in scales]
+    batch = BatchedCudaSolver(solvers)
+    packed = batch.step(gpu.asarray(np.vstack([x, x])), gpu.asarray(np.vstack([v, v])), .01, iterations=3)
+    for i, (s, scale) in enumerate(zip(solvers, scales)):
+        cpu = build("cpu", scale).step(x, v, .01, iterations=3)
+        cuda = s.step(gpu.asarray(x), gpu.asarray(v), .01, iterations=3)
+        for ref, single, combined in zip(cpu, cuda, packed):
+            np.testing.assert_allclose(single.get(), ref, atol=1e-11)
+            np.testing.assert_allclose(combined[i*5:i*5+5].get(), ref, atol=1e-11)
+    assert not gpu.allclose(packed[0][:5], packed[0][5:])
+
+
 @pytest.mark.parametrize("options", [dict(backend="cpu"), dict(backend="cuda", host_spheres=True)])
 def test_batch_requires_resident_cuda(options):
     with pytest.raises(ValueError, match="resident"):

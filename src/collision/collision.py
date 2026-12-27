@@ -88,7 +88,8 @@ def add_tangential_friction_for_vertex(
 
 
 def add_regularized_coulomb_friction_for_vertex(
-    i, x, x_prev, dt, contact_normal, solver, friction_mu, normal_load, eps_u=1e-8
+    i, x, x_prev, dt, contact_normal, solver, friction_mu, normal_load, eps_u=1e-8,
+    lagged_friction=False,
 ):
     i = int(i)
     n = _normalize(contact_normal)
@@ -110,7 +111,7 @@ def add_regularized_coulomb_friction_for_vertex(
     P_t = np.eye(3) - np.outer(n, n)
     c = friction_mu * normal_load / dt
 
-    if speed > 1e-12:
+    if speed > 1e-12 and not lagged_friction:
         v_hat = v_tangent / speed
         hessian = c * (
             P_t / denom
@@ -205,6 +206,8 @@ def compute_collision_and_friction(
     friction_mu=None,
     spatial_hash_cell=None,
     spatial_hash_margin=0.0,
+    sdf_eps_u=1e-8,
+    lagged_friction=False,
 ):
     """
     Unified role-3 callback.
@@ -236,7 +239,8 @@ def compute_collision_and_friction(
                     load = k_sdf * max(-d, 0.0)
                     if load > 0.0:
                         add_regularized_coulomb_friction_for_vertex(
-                            i, x, x_prev, dt, n, solver, friction_mu, load
+                            i, x, x_prev, dt, n, solver, friction_mu, load,
+                            eps_u=sdf_eps_u, lagged_friction=lagged_friction
                         )
                 else:
                     add_tangential_friction_for_vertex(
@@ -275,6 +279,8 @@ def make_contact_batch(
     friction_mu=None,
     spatial_hash_cell=None,
     spatial_hash_margin=0.0,
+    sdf_eps_u=1e-8,
+    lagged_friction=False,
 ):
     """
     Build callback for VBD_Solver(..., backend='cpu').step(contact_batch=...).
@@ -308,6 +314,8 @@ def make_contact_batch(
             friction_mu=friction_mu,
             spatial_hash_cell=spatial_hash_cell,
             spatial_hash_margin=spatial_hash_margin,
+            sdf_eps_u=sdf_eps_u,
+            lagged_friction=lagged_friction,
         )
 
     return callback
