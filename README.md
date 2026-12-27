@@ -1,6 +1,6 @@
 # VBD 弹性体仿真与渲染项目（CG_Project）
 
-玻璃茶壶主镜头分 24 批投放 216 颗软球。每颗球的 320 根触须和球芯共享四面体网格，由 VBD 联合求解。见[触须球实验与复现命令](docs/role4_integrated.md)及[光滑球与 Blender 制片指南](docs/role4_render.md)。
+玻璃茶壶主镜头分 24 批投放 216 颗软球。每颗球的 320 根触须和球芯共享四面体网格，由 VBD 联合求解。见[触须球实验与复现命令](docs/role4_integrated.md)、[光滑球与 Blender 制片指南](docs/role4_render.md)及[VBD 对比实验与性能评测](docs/presentation_experiments.md)。
 
 ## 项目简介
 
