@@ -29,7 +29,7 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from src.geometry.sdf import build_sdf, SDF  # noqa: E402
-from src.geometry.io_mesh import load_surface_mesh, save_obj  # noqa: E402
+from src.geometry.io_mesh import load_surface_mesh  # noqa: E402
 from src.geometry.test_meshes import make_teapot  # noqa: E402
 
 
@@ -47,18 +47,14 @@ def main():
                     help="无 --input 时程序化生成演示网格（目前支持 teapot）")
     args = ap.parse_args()
 
-    if args.input is None:
-        if args.demo == "teapot":
-            os.makedirs("assets/raw", exist_ok=True)
-            V, F = make_teapot()
-            demo_obj = "assets/raw/teapot.obj"
-            save_obj(demo_obj, V, F)
-            args.input = demo_obj
-            print(f"[build_sdf] 程序化生成茶壶：{V.shape[0]} 顶点, {F.shape[0]} 三角形 → {demo_obj}")
-        else:
-            ap.error("请提供 --input，或使用 --demo teapot 程序化生成茶壶")
+    if args.input is not None:
+        V, F = load_surface_mesh(args.input)
+    elif args.demo == "teapot":
+        V, F = make_teapot()
+        print(f"[build_sdf] 程序化生成茶壶：{V.shape[0]} 顶点, {F.shape[0]} 三角形")
+    else:
+        ap.error("请提供 --input，或使用 --demo teapot 程序化生成茶壶")
 
-    V, F = load_surface_mesh(args.input)
     sdf = build_sdf(V, F, resolution=args.resolution, padding=args.padding,
                     sign_method=args.sign_method)
 

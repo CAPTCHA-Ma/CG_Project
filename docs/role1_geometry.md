@@ -1,4 +1,4 @@
-# 角色一：几何预处理与并行拓扑组
+# 几何预处理与并行拓扑
 
 负责把静态美术模型转成物理引擎可计算的数据结构。产出两个交付接口：
 
@@ -16,8 +16,8 @@ python scripts/preprocess.py --input assets/raw/_demo_icosphere.obj \
     --output assets/processed/icosphere_mesh_data.npz --backend auto --sdf-resolution 64
 
 # 静态碰撞体（茶壶等）：只生成 3D SDF 碰撞场 → teapot_sdf.npz（无需四面体化）
-# --demo teapot 会程序化生成茶壶 OBJ，不依赖仓库中缺失的外部模型文件
-python scripts/build_sdf.py --demo teapot \
+# 使用仓库内的正式茶壶模型
+python scripts/build_sdf.py --input assets/raw/teapot.obj \
     --output assets/processed/teapot_sdf.npz --resolution 64
 ```
 
@@ -112,7 +112,8 @@ python -m pytest tests/test_geometry.py -v
 - 四面体化主后端为 **tetgen**（`pip install tetgen`，Windows 预编译 wheel，无需 C++ 编译器）；
   若需更高质量/复刻论文，可另装 fTetWild 或 pygalmesh，`--backend auto` 会自动探测。
 - **茶壶是静态碰撞体**（透明玻璃材质），只需 SDF 碰撞场，**不需要四面体化**：
-  用 `scripts/build_sdf.py --demo teapot` 生成 `teapot_sdf.npz`，再用 `SDF.from_npz` 读取。
-  仓库不内置 `assets/raw/teapot.obj`，由该命令程序化生成（`make_teapot()`）。
+  用 `scripts/build_sdf.py --input assets/raw/teapot.obj` 生成距离场，再用 `SDF.from_npz` 读取。
+  独立演示可运行 `python scripts/build_sdf.py --demo teapot --output assets/processed/demo_sdf.npz`。简化茶壶仅在内存中生成，不写入 OBJ。
+  [主镜头](role4_integrated.md)使用 `scripts.prepare_teapot` 同步转换模型坐标和尺度，生成包含渲染表面与 SDF 的专用文件。
 - 大文件产物（`assets/processed/*.npz`、`outputs/*`）默认被 `.gitignore` 忽略，
   提交代码即可，`mesh_data.npz` 由 `preprocess.py` 按模型生成。
