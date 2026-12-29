@@ -6,10 +6,10 @@
 
 参考 [VBD 论文图 11](https://graphics.cs.utah.edu/research/projects/vbd/vbd-siggraph2024.pdf#page=9) 与 [Gaia 场景脚本](https://github.com/AnkaChan/Gaia/blob/main/Simulator/VBDDynamics/ParameterGen/S05_SquishyBalls_Many_DropToTeapot_sequential.py) 的投放数量和排列。此对照使用光滑果冻球。[大壶配置](../configs/teapot_large.json) 保持球半径 0.82，将茶壶比例由 3 增至 7，内腔体积约为原来的 12.7 倍。按壶腹内径估算，横向可排约 7.6 个球径。原 18 球工程可独立使用。
 
-从仓库根目录执行。首次烘焙前生成一次大壶碰撞资产。若已合入模型，省略第一条命令的 `--ref origin/dev-role1-preprocess`。重新烘焙时复用 NPZ，并指定新的输出目录。
+从仓库根目录执行。首次烘焙前生成一次大壶碰撞资产。重新烘焙时复用 NPZ，并指定新的输出目录。
 
 ```powershell
-.\.venv\Scripts\python.exe -m scripts.prepare_teapot --ref origin/dev-role1-preprocess --scale 7 --resolution 128 --output assets/processed/teapot_large.npz
+.\.venv\Scripts\python.exe -m scripts.prepare_teapot --scale 7 --resolution 128 --output assets/processed/teapot_large.npz
 $shot = 'outputs/teapot_large02'
 .\.venv\Scripts\python.exe -m scripts.simulate_scene --config configs/teapot_large.json --output $shot
 $blender = '.\build\blender-4.5.9-windows-x64\blender.exe'
@@ -46,14 +46,7 @@ $gel = 'outputs/teapot_gel02'
 
 ### 1. 准备茶壶
 
-模型合并前使用已获取的分支一引用。脚本只读取指定版本的 OBJ，不切换分支，也不向 assets/raw 写入文件。
-
-```powershell
-git fetch origin dev-role1-preprocess
-.\.venv\Scripts\python.exe -m scripts.prepare_teapot --ref origin/dev-role1-preprocess
-```
-
-合并后，在已包含正式模型的工作树直接运行 `python -m scripts.prepare_teapot`，默认读取 `assets/raw/teapot.obj`。两种方式任选其一。已验证版本为 `5feede3`。脚本假设壶口朝 +Z、中心轴经过 XY 原点，默认放大 3 倍、壶底贴地，按 (x, z, -y) 转到仿真空间。96 格最长轴的 SDF 与渲染表面来自同一份变换后的顶点。静态物体无需四面体化。
+运行 `python -m scripts.prepare_teapot`，默认读取仓库中的 `assets/raw/teapot.obj`。脚本假设壶口朝 +Z、中心轴经过 XY 原点，默认放大 3 倍、壶底贴地，按 (x, z, -y) 转到仿真空间。96 格最长轴的 SDF 与渲染表面来自同一份变换后的顶点。静态物体无需四面体化。
 
 默认产物 `assets/processed/teapot_render.npz` 可重复用于不同镜头。它同时保存表面、SDF、原始文件 SHA-256 与比例，不能用只含距离场的 build_sdf 产物替代。更换模型时用 `--output assets/processed/teapot_v2.npz`，同步修改配置中的 `teapot`，重新烘焙。脚本拒绝覆盖已有资产。
 

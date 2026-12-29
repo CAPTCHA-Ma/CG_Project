@@ -1,90 +1,97 @@
-# VBD 弹性体仿真与渲染项目（CG_Project）
+# Vertex Block Descent · 弹性体仿真与渲染
 
-玻璃茶壶主镜头分 24 批投放 216 颗软球。每颗球的 320 根触须和球芯共享四面体网格，由 VBD 联合求解。见[触须球实验与复现命令](docs/role4_integrated.md)、[光滑球与 Blender 制片指南](docs/role4_render.md)及[VBD 对比实验与性能评测](docs/presentation_experiments.md)。
+本项目复现 SIGGRAPH 2024 论文 [Vertex Block Descent](https://graphics.cs.utah.edu/research/projects/vbd/vbd-siggraph2024.pdf) 的核心求解方法，用 CPU 和 CUDA 模拟软体形变、碰撞与摩擦，并通过 Polyscope 实时交互、Blender 离线渲染展示结果。
 
-## 项目简介
+[快速开始](#快速开始) · [实验与复现](#实验与复现) · [技术文档](#技术文档) · [成员分工](#成员分工)
 
-本项目为计算机图形学课程项目，围绕 SIGGRAPH 2024 论文 **Vertex Block Descent (VBD)**（Chen et al., 2024）进行物理仿真管线复现与渲染演示制作。项目涵盖从几何四面体预处理、基于图着色的 GPU 并行弹性体求解、多体碰撞与摩擦处理、对比基准实验，到实时交互预览与 Blender 离线影视级渲染的完整工作流。
+![第 900 帧，粉色触须球在玻璃茶壶内挤压堆叠](docs/images/teapot_frame_0900.png)
 
----
+*分区刚度实验 C 组，第 900 帧。216 颗软球分 24 批落入玻璃茶壶。每颗球的 320 根触须与球芯共享四面体网格，触须随接触弯曲。*
 
-## 核心模块与技术内容
+## 快速开始
 
-1. **几何预处理与并行拓扑**
-   - **四面体网格化**：将高模静态表面网格（如犹他茶壶、软球等）转换为高质量四面体网格，预计算每个四面体的静息形状矩阵 $D_m^{-1}$ 与静息体积 $W$。
-   - **图着色（Graph Coloring）**：基于顶点邻接关系进行贪心图着色，将互不共四面体的顶点划分至同一并行批次，避免并发写冲突。
-   - **静态障碍物 SDF 碰撞场**：将复杂静态障碍物网格离线体素化为 3D 有符号距离场（SDF），提供 $O(1)$ 三线性插值查询接口 `query_sdf(x)`（返回距离 $d$ 与梯度法线 $\nabla d$）。
+推荐 Python 3.11 或 3.12。在仓库根目录运行以下命令。交互窗口需要支持 OpenGL 3.3 的桌面环境，默认三球场景可直接在 CPU 上运行。
 
-2. **VBD 核心弹性求解器**
-   - **隐式欧拉变分求解**：在惯性/外力预测位置 $\tilde{x}$ 的基础上，按图着色批次并行更新顶点；针对每个顶点累加相邻四面体能量并求解 $3 \times 3$ 局部线性系统 $H_i \Delta x_i = -g_i$。
-   - **本构模型与数值稳定性**：实现 **Stable Neo-Hookean** 弹性势能的一阶梯度 $g_i$ 与二阶 Hessian $H_i$、Rayleigh 阻尼项，以及四面体翻转保护与 Hessian 半正定/正定（SPD）修正。
-   - **导数验证**：通过有限差分（Gradient / Hessian Check）单元测试验证弹性、碰撞与摩擦能量导数实现的正确性。
+### Windows · PowerShell
 
-3. **多体碰撞、摩擦与对比基准**
-   - **碰撞检测加速**：采用**空间哈希网格（Spatial Hash Grid）+ 表面代理球（Proxy Spheres）**实现高效的多球邻域碰撞检测。
-   - **碰撞与库仑摩擦势能**：构造静态障碍物 SDF 碰撞惩罚势能、软球间排斥势能以及论文中的库仑摩擦近似势能，并统一提供梯度 $g_c$ 与 $3 \times 3$ Hessian $H_c$ 注入求解器。
-   - **算法对比基准**：在同一测试场景与网格上实现简化版显式积分及 XPBD 对照求解器，对比大时间步长下的数值稳定性、收敛性与性能表现。
-
-4. **实时交互预览与 Blender 离线渲染**
-   - **实时交互预览器**：构建支持暂停、单步调试、网格线框显示、鼠标交互施力/拖拽以及软硬材质参数调节的实时可视化窗口。
-   - **表面网格序列导出**：在仿真过程中剔除内部四面体，仅将物体表面三角形网格高效导出为带帧号序列的 `.obj` 文件。
-   - **离线渲染制片**：将导出的网格序列导入 Blender，为静态茶壶配置透明玻璃材质、为弹性软球配置高饱和果冻/硅胶次表面散射材质，结合多机位运镜完成主片与对比视频合成。
-
----
-
-## 预期演示内容
-
-- **主演示场景**：多个彩色弹性软球成批落入透明玻璃犹他茶壶中，展现剧烈挤压、堆叠、回弹与摩擦滑动效果。
-- **技术对比演示**：在相同大时间步长 $\Delta t$ 条件下，同屏对比传统显式积分 / 低迭代 XPBD 与 VBD 的稳定性与形变恢复表现。
-- **经典稳定性复现**：将完整网格的所有顶点位置随机打乱为噪声状态后启动仿真，展示 VBD 在数帧内自动收敛还原为完好模型的能力。
-- **实时交互 Demo**：通过交互预览窗口现场拖拽或发射软球撞击障碍物，直观验证实时物理求解效果。
-
----
-
-## 目录结构
-
-```text
-CG_Project/
-├── assets/
-│   ├── raw/            # 原始静态美术模型与参考网格（如茶壶、球体 .obj）
-│   └── processed/      # 预处理生成的四面体网格数据（.npz）与 3D SDF 体素场（默认忽略大文件）
-├── configs/            # 仿真场景、物理材质参数及实验配置文件
-├── docs/               # 技术文档、公式推导笔记与实验记录
-├── outputs/            # 固定 OBJ、MDD 缓存、性能日志与成片（默认忽略大文件）
-├── render/
-│   └── blender/        # Blender 工程文件、材质节点设置、灯光与导入渲染脚本
-├── scripts/            # 预处理、批量仿真、对比基准与序列导出入口脚本
-├── src/
-│   ├── baselines/      # 显式积分与 XPBD 等对照基准求解器实现
-│   ├── collision/      # 空间哈希网格、代理球碰撞检测、SDF 碰撞与库仑摩擦势能模块
-│   ├── geometry/       # 四面体网格预处理、图着色批次生成与 3D SDF 构建/查询模块
-│   ├── io/             # 表面顶点 MDD 动画缓存导出
-│   ├── solver/         # VBD 主求解循环、Stable Neo-Hookean 本构模型、阻尼与 SPD 修正
-│   └── viewer/         # 实时交互调试与可视化预览窗口
-├── tests/              # 单元测试（有限差分梯度/Hessian 校验、SDF 查询与碰撞测试等）
-├── .gitignore          # Git 忽略规则配置
-└── README.md           # 项目说明文档
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt -r requirements-viewer.txt
+.\.venv\Scripts\python.exe -m src.viewer
 ```
 
----
+### Linux · Bash
 
-## 整体管线概览
-
-```text
-assets/raw (原始模型)
-    │
-    ▼
-src/geometry (四面体化 / 图着色 / 3D SDF 生成) ──▶ assets/processed
-                                                        │
-                                                        ▼
-src/solver + src/collision (VBD 弹性求解与多体碰撞/摩擦)
-    ├──▶ src/viewer (实时交互调试与施力预览)
-    └──▶ src/io (固定 OBJ + MDD) ──▶ outputs/ ──▶ render/blender (离线材质与动画渲染)
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt -r requirements-viewer.txt
+python -m src.viewer
 ```
 
----
+窗口打开时仿真暂停。按 **Space** 开始或暂停，按 **→** 单步推进，按 **M** 后用鼠标左键拖动软球，按 **W** 查看线框，按 **R** 重置。更多操作见[预览器指南](docs/role4_viewer.md)。
+
+### CUDA 加速（可选）
+
+使用支持 CUDA 12 的 NVIDIA 驱动和显卡。在上述环境中安装 [CUDA 依赖](requirements-cuda.txt)。以下示例使用 PowerShell，Linux 激活虚拟环境后将 `.\.venv\Scripts\python.exe` 换为 `python`。
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-cuda.txt
+.\.venv\Scripts\python.exe -m src.viewer --backend cuda --sphere-faces 320
+```
+
+### 自动化测试
+
+仅运行基础测试时安装 `requirements.txt` 即可。测试涵盖网格预处理、能量导数、接触与摩擦、求解器和缓存导出。缺少 CUDA 或桌面环境时，相关测试会按条件跳过，`-rs` 会列出原因。
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest tests -q -rs
+.\.venv\Scripts\python.exe scripts/ci_smoke.py
+```
+
+## 实验与复现
+
+[七组实验报告](docs/presentation_experiments.md)比较 VBD、显式欧拉和 XPBD 的稳定性与极端初态恢复，分析能量收敛、图着色、GPU 性能，以及触须球的长序列稳定性和分区刚度。
+
+**重绘全部 8 张图**只需要仓库中的归档数据和 Python 标准库。下列命令将 SVG 写入独立目录，保留原图。也可直接浏览[已生成的图表](docs/report_data/charts/)。
+
+```powershell
+.\.venv\Scripts\python.exe -m scripts.plot_presentation_charts --out-dir outputs/charts
+```
+
+**复现玻璃茶壶主镜头**需要 CUDA 环境和 Blender 4.5，项目使用 4.5.9。先按[触须球基线](docs/role4_integrated.md)准备茶壶距离场和 A 组，再按[分区刚度实验](docs/role4_stiffness.md)生成 C 组缓存并渲染。每颗球导出一份固定拓扑的 OBJ 和一份逐帧记录表面位置的 MDD。请为缓存、渲染帧和成片预留磁盘空间，生成物默认写入 `outputs/`，不随仓库分发。
+
+| C 组主镜头 | 实测结果 |
+| --- | --- |
+| 完整场景 | 899,640 个顶点，1,105,920 个四面体，69,120 根触须 |
+| 仿真长度 | 1,260 帧，按 30 fps 播放为 42 秒 |
+| 形变监测 | 输出帧最小形变梯度行列式约 0.09993，末帧体积比 0.9717 |
+| 显存 | CuPy 显存池峰值 1,837.1 MiB |
+
+**结果解读**　监测帧中没有检测到四面体翻转，接触区域仍有局部穿插。球间接触采用表面代理球，壶壁接触采用有符号距离场（SDF）和惩罚势能。第 900 帧，分区刚度使壶壁最大嵌入深度从均匀软化组的 14.9 cm 降到 9.6 cm。该指标取自表面顶点的负距离，不能衡量所有三角面相交。
+
+## 技术文档
+
+| 环节 | 实现与文档 |
+| --- | --- |
+| 几何预处理 | [四面体化、静息量、图着色与静态 SDF](docs/role1_geometry.md) · [源码](src/geometry/) |
+| 弹性求解 | [VBD 求解器接口](docs/role2_interface.md) · [多软体 CUDA 合批与性能](docs/role2_batch.md) |
+| 接触与对照 | [空间哈希、代理球与摩擦](src/collision/) · [显式积分与 XPBD](src/baselines/) |
+| 实时交互 | [预览器操作](docs/role4_viewer.md) · [性能基准](docs/benchmark_viewer.md) |
+| 离线渲染 | [光滑球与 Blender 制片](docs/role4_render.md) · [触须球](docs/role4_integrated.md) · [分区刚度](docs/role4_stiffness.md) |
+
+VBD 在每个时间步先预测惯性与外力作用下的位置，再按颜色分批更新顶点。同一批中的顶点不共享四面体，可以并行求解。每个顶点累加相邻单元的 Stable Neo-Hookean 弹性能、阻尼与接触项，求解局部 `3 × 3` 线性系统。多软体场景将不同物体的同色顶点合并，减少 GPU 内核启动次数。
+
+## 成员分工
+
+| 成员（Git 署名） | 方向 | 主要贡献 |
+| --- | --- | --- |
+| POII09 | 交互预览与场景渲染 | Polyscope 预览器、GPU 碰撞优化、触须球仿真与分区刚度、Blender 渲染及实验评测、项目实验设计 |
+| zzzzh | 几何预处理与并行拓扑 | 四面体网格生成、静息量计算、图着色、SDF 构建与查询 |
+| Rejoice-11 | VBD 弹性求解器 | 本构模型与导数校验、CPU/CUDA 求解、阻尼与数值稳定性、多软体合批优化 |
+| 2454301 | 多体碰撞与对照算法 | 代理球接触、空间哈希、摩擦与静态 SDF 回调、显式积分与 XPBD 对照 |
 
 ## 参考文献
 
-1. Anka He Chen, Ziheng Liu, Yin Yang, and Cem Yuksel. **Vertex Block Descent**. *ACM Transactions on Graphics (SIGGRAPH)*, 2024.
+1. Anka He Chen, Ziheng Liu, Yin Yang, and Cem Yuksel. [**Vertex Block Descent**](https://graphics.cs.utah.edu/research/projects/vbd/vbd-siggraph2024.pdf). *ACM Transactions on Graphics (SIGGRAPH)*, 2024.
 2. Breannan Smith, Fernando de Goes, and Theodore Kim. **Stable Neo-Hookean Flesh Simulation**. *ACM Transactions on Graphics*, 2018.

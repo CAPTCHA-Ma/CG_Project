@@ -2,16 +2,27 @@
 
 本文档记录围绕 Vertex Block Descent (VBD) 方法开展的七组对比实验与评测结果，涵盖求解器稳定性对比、极端初态几何恢复、变分能量下降与迭代收敛性、图着色并行度统计、CPU/CUDA 计算性能基准以及 216 颗触须球长序列仿真监测。
 
-原始数据与 SVG 图表位于 `docs/report_data/`，可通过 [charts_preview.html](report_data/charts_preview.html) 查看全部图表。在仓库根目录执行以下命令可复现全部数据、图表及 Blender 对比渲染：
+## 复现方法
+
+**直接重绘 8 张图。** 在仓库根目录运行以下命令，只需 Python 标准库。绘图脚本读取 [report_data](report_data/) 和[多软体合批实测记录](role2_batch_results.csv)。可在本地浏览器打开 [charts_preview.html](report_data/charts_preview.html) 查看仓库中随附的原图。
 
 ```powershell
-.\.venv\Scripts\python.exe -m scripts.exp_solver_comparison
-.\.venv\Scripts\python.exe -m scripts.exp_scrambled_recovery
-.\.venv\Scripts\python.exe -m scripts.exp_energy_and_coloring
-.\.venv\Scripts\python.exe -m scripts.exp_cpu_vs_gpu
-.\.venv\Scripts\python.exe -m scripts.plot_presentation_charts
+.\.venv\Scripts\python.exe -m scripts.plot_presentation_charts --out-dir outputs/charts
+```
+
+**重新运行实验 1–5。** 先按 [README](../README.md) 配置基础和 CUDA 环境。以下命令将新数据写入 `outputs/experiments`。图 6 右侧仍使用归档的 RTX 4060 Laptop 合批数据，复测方法见[多软体基准](role2_batch.md)。最后一条命令用于可选的同屏对比渲染，请将 Blender 路径替换为实际安装位置。
+
+```powershell
+$py = '.\.venv\Scripts\python.exe'
+& $py -m scripts.exp_solver_comparison --out-dir outputs/experiments
+& $py -m scripts.exp_scrambled_recovery --out-dir outputs/experiments
+& $py -m scripts.exp_energy_and_coloring --out-dir outputs/experiments
+& $py -m scripts.exp_cpu_vs_gpu --out-dir outputs/experiments
+& $py -m scripts.plot_presentation_charts --data-dir outputs/experiments --quality-csv docs/report_data/quality.csv --comp900-csv docs/report_data/comparison_900.csv --out-dir outputs/experiments/charts
 .\build\blender-4.5.9-windows-x64\blender.exe -b --factory-startup --python-exit-code 1 -P render\blender\render_vbd_comparisons.py -- build\report_renders --samples 16
 ```
+
+**重新运行实验 6–7。** 按[触须球基线](role4_integrated.md)与[分区刚度实验](role4_stiffness.md#复测)生成三组缓存和第 900 帧的汇总表。将上方绘图命令的 `--quality-csv` 和 `--comp900-csv` 分别指向 `outputs/stiffness/full_flex/quality.csv` 和 `outputs/stiffness/comparison_900.csv`，即可使用新数据绘制图 7、8。
 
 ---
 
@@ -157,7 +168,7 @@ $k=1$ 时仿真仍保持稳定且无翻转；$k=5$ 相比 $k=20$ 在最小体积
 ## 实验 6 与实验 7：216 球长序列监测与分区刚度消融可视化
 
 * **图表**：[fig7_hero_quality.svg](report_data/charts/fig7_hero_quality.svg)、[fig8_regional_stiffness.svg](report_data/charts/fig8_regional_stiffness.svg)
-* **数据源**：`outputs/stiffness/full_flex/quality.csv`、`outputs/stiffness/comparison_900.csv`（实验设置详见 [role4_integrated.md](role4_integrated.md) 与 [role4_stiffness.md](role4_stiffness.md)）
+* **归档数据**：[quality.csv](report_data/quality.csv)、[comparison_900.csv](report_data/comparison_900.csv)（实验设置详见 [role4_integrated.md](role4_integrated.md) 与 [role4_stiffness.md](role4_stiffness.md)）
 
 1. **长序列稳定性与显存监测**：C 组 216 颗触须球（899,640 顶点、1,105,920 四面体）在 1,260 帧碰撞堆积过程中，全局最小雅可比始终不低于 `0.09993`（未出现四面体翻转），末帧总体积比为 `0.9717`，CuPy 显存池峰值为 `1,837.1 MiB`，全序列烘焙耗时 `1,778.6 s`（均值 1.41 s/帧）。
 2. **分区刚度消融（第 900 帧）**：相比均匀材料 A 组（120/480，最高球心 14.49 m，触须弯曲角 P95 29.7°）与均匀软化 B 组（40/600，触须弯曲角 P95 47.2°，壶壁最大负距离嵌入 14.9 cm），分区刚度 C 组（球芯 40/600，触须 12/180）在保持接近触须弯曲度（46.9°）的同时，将壶壁最大负距离嵌入降至 9.6 cm（降低 35.5%），最近邻球心间距中位数由 1.179 m 降至 1.032 m。

@@ -80,4 +80,4 @@ python -m scripts.benchmark_batch --balls 3 --modes reference fused --obstacle o
 
 [回归测试](../tests/test_vbd_batch.py) 在无接触时按 float32 / float64 对比独立求解与合批结果，绝对和相对容限分别采用 2e-6 / 1e-12。接触力及 Hessian 对照原 CuPy 实现，绝对和相对容限均为 2e-5。交换顺序、单独切换材质、拖拽、固定点、混合网格、静态障碍物、重置及 10 球堆叠测试覆盖索引与状态回写。三球落地分别使用零摩擦和 0.3 球间摩擦运行 90 步，末步位置、速度绝对容限为 1e-3、1e-2。
 
-本机全套测试在 CUDA 可用时 142 项通过、4 项跳过，关闭 GPU 可见性后 105 项通过、41 项跳过。两次均有一条 CuPy 路径探测警告。CUDA 环境跳过两个无设备分支和两个原生窗口测试。TetGen Python 后端冒烟测试通过，未找到独立 TetGen 可执行文件。角色 3 的 `python -m scripts.role3_gpu_sdf_spheres_benchmark` 另测 64³ 距离场，迭代期间 CPU 距离查询为 0，状态有限。
+完整测试可按 [README](../README.md) 中的命令运行。角色 3 的 `python -m scripts.role3_gpu_sdf_spheres_benchmark` 另测 64³ 距离场，迭代期间 CPU 距离查询为 0，状态有限。

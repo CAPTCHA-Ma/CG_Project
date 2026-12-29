@@ -565,12 +565,12 @@ def plot_fig6_gpu_scaling(data_dir: Path, repo_root: Path, out_dir: Path):
     svg.save(out_dir / "fig6_gpu_scaling.svg")
 
 
-def plot_fig7_hero_and_stiffness(repo_root: Path, out_dir: Path,
+def plot_fig7_hero_and_stiffness(data_dir: Path, out_dir: Path,
                                  quality_csv: Path | None = None,
                                  comp900_csv: Path | None = None):
-    qpath = quality_csv or (repo_root / "outputs/stiffness/full_flex/quality.csv")
-    if qpath.is_file():
-        qrows = list(csv.DictReader(qpath.open(encoding="utf8")))
+    qpath = quality_csv or (data_dir / "quality.csv")
+    with qpath.open(encoding="utf8", newline="") as stream:
+        qrows = list(csv.DictReader(stream))
         svg = SVG(1200, 455)
         draw_header(
             svg,
@@ -643,9 +643,9 @@ def plot_fig7_hero_and_stiffness(repo_root: Path, out_dir: Path,
 
         svg.save(out_dir / "fig7_hero_quality.svg")
 
-    cpath = comp900_csv or (repo_root / "outputs/stiffness/comparison_900.csv")
-    if cpath.is_file():
-        crows = list(csv.DictReader(cpath.open(encoding="utf8")))
+    cpath = comp900_csv or (data_dir / "comparison_900.csv")
+    with cpath.open(encoding="utf8", newline="") as stream:
+        crows = list(csv.DictReader(stream))
         svg = SVG(1200, 405)
         draw_header(
             svg,
@@ -699,7 +699,7 @@ def main():
     plot_fig4_energy_descent(args.data_dir, args.out_dir)
     plot_fig5_graph_coloring(args.data_dir, args.out_dir)
     plot_fig6_gpu_scaling(args.data_dir, repo_root, args.out_dir)
-    plot_fig7_hero_and_stiffness(repo_root, args.out_dir, args.quality_csv, args.comp900_csv)
+    plot_fig7_hero_and_stiffness(args.data_dir, args.out_dir, args.quality_csv, args.comp900_csv)
     print(f"Generated charts in {args.out_dir.resolve()}:")
     for p in sorted(args.out_dir.glob("*.svg")):
         print(f"  - {p.name} ({p.stat().st_size:,} bytes)")

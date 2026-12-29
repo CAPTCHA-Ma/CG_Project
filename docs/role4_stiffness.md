@@ -36,15 +36,15 @@ Blender 已逐帧核对 B 组 216 × 900 帧、C 组 216 × 1,260 帧的 MDD。�
 
 ## 直接渲染 C 组现有缓存
 
-本机工程在 `E:\CG_Project_Render\outputs\stiffness\full_flex`。已有后台任务时只需查看 `film/progress.txt`，无需打开 Blender。预览为 `film/C_preview.mp4`，正式版合成并校验后保存为 `film/C_4K.mp4`。二者均为 42 秒无声视频，使用工程中的动画相机。不要移动工作目录内的 `scene.blend`、`scene.json` 和 `cache`。
+已有 `outputs/stiffness/full_flex/scene.blend` 时，可直接复用其同目录的 `scene.json` 和 `cache/`。首次运行请先完成下方[复测](#复测)步骤。将 `$blender` 改为本机安装路径。预览和正式成片均为 42 秒无声视频。
 
-本机的 `film/Pause_4K.cmd` 会创建暂停标志，当前帧保存后生效。等进度显示已暂停后，再运行 `film/Resume_4K.cmd` 继续渲染。重启电脑或意外退出后也可使用续渲脚本。已完成的帧保留在 `film/4k`，未写完的帧以 `.part.png` 结尾。每 90 帧重新启动一次 Blender 释放内存，出错时分段最多尝试三次。输出盘余量不足时会暂停。调整灯光、镜头或渲染参数后请使用新的工程副本和空的输出目录，避免混用不同版本的帧。
+渲染进度写入 `film/progress.txt`。在 `film/` 中创建空文件 `PAUSE` 可请求暂停，移除该文件后重新运行正式渲染命令可续渲。已完成的帧保留在 `film/4k`，未写完的帧以 `.part.png` 结尾。每 90 帧重新启动一次 Blender 释放内存，出错时分段最多尝试三次。输出盘余量不足时会暂停。调整灯光、镜头或渲染参数后请使用新的工程副本和空的输出目录，避免混用不同版本的帧。
 
 下列命令可在项目根目录重新执行。同一工程同时只启动一份正式渲染任务。
 
 ```powershell
 $blender = '.\build\blender-4.5.9-windows-x64\blender.exe'
-$shot = 'E:/CG_Project_Render/outputs/stiffness/full_flex'
+$shot = 'outputs/stiffness/full_flex'
 & $blender -b --factory-startup "$shot/scene.blend" --python-exit-code 1 -P render/blender/render_take.py -- "$shot/film/preview" --preview
 & $blender -b --factory-startup --python-exit-code 1 -P render/blender/encode_take.py -- "$shot/film/preview" "$shot/film/C_preview.mp4" --preview
 .\.venv\Scripts\python.exe -m scripts.render_c_film "$shot/scene.blend" --blender $blender
@@ -54,12 +54,12 @@ $shot = 'E:/CG_Project_Render/outputs/stiffness/full_flex'
 
 ## 复测
 
-在项目根目录执行。选择 E 盘的新目录，已有的烘焙不会被覆盖。A 组也可以直接省略 `regional_material`，实际对照采用此方式。完整场景使用旧版的 `vbd_spread` 作为 A 组。
+先按[触须球基线](role4_integrated.md)生成 `assets/processed/teapot_large.npz` 与 A 组 `outputs/vbd_spread/scene.blend`。在仓库根目录执行以下命令，使用新的输出目录，保留 `vbd_spread`、`full_uniform`、`full_flex` 三个目录名以便绘图脚本识别组别。已有三组缓存时，可直接使用 `--shots` 汇总第 900 帧。
 
 ```powershell
 $py = '.\.venv\Scripts\python.exe'
 $blender = '.\build\blender-4.5.9-windows-x64\blender.exe'
-$root = 'E:/CG_Project_Render/outputs/stiffness_take02'
+$root = 'outputs/stiffness'
 & $py -m scripts.compare_stiffness $root --bake configs/teapot_spread.json
 & $blender -b --factory-startup --python-exit-code 1 -P render/blender/compare_stiffness.py -- $root --video
 & $py -m scripts.simulate_scene --config configs/teapot_flex.json --output "$root/full_flex"
@@ -72,7 +72,7 @@ foreach ($name in 'full_uniform','full_flex') {
     & $py -m scripts.measure_tentacles "$root/$name"
     & $blender -b --factory-startup --python-exit-code 1 -P render/blender/build_scene.py -- "$root/$name/scene.json" --still 900
 }
-$baseline = 'E:/CG_Project_Render/outputs/vbd_spread'
+$baseline = 'outputs/vbd_spread'
 & $py -m scripts.compare_stiffness $root --shots $baseline "$root/full_uniform" "$root/full_flex" --frame 900 --count 216 --sdf assets/processed/teapot_large.npz
 & $blender -b --factory-startup --python-exit-code 1 -P render/blender/compare_stacks.py -- $root "$baseline/scene.blend"
 ```

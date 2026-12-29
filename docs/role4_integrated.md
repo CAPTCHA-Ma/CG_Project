@@ -4,12 +4,12 @@
 
 ## 如何复现
 
-从仓库根目录执行。主镜头使用 PR #13 合入的 `assets/raw/teapot.obj`。本机的 `assets/processed`、`outputs` 与便携 Blender 目录通过 Windows 目录联接指向 `E:\CG_Project_Render` 下的同名路径。联接与导出的二进制文件均不进入 Git。在其他机器上可直接选用空间充足的输出路径。
+先按 [README](../README.md) 安装基础依赖和 CUDA 依赖。从仓库根目录执行以下 PowerShell 命令，将 `$blender` 设为 Blender 4.5 可执行文件的实际路径。正式模型 `assets/raw/teapot.obj` 已随仓库提供。下例生成 A 组基线，最终主镜头采用[分区刚度实验中的 C 组](role4_stiffness.md)。
 
 ```powershell
 $python = '.\.venv\Scripts\python.exe'
 $blender = '.\build\blender-4.5.9-windows-x64\blender.exe'
-$shot = 'outputs/integrated_take02'
+$shot = 'outputs/vbd_spread'
 if (!(Test-Path assets/processed/teapot_large.npz)) {
     & $python -m scripts.prepare_teapot --scale 7 --resolution 128 --output assets/processed/teapot_large.npz
 }
@@ -33,7 +33,7 @@ if (!(Test-Path assets/processed/teapot_large.npz)) {
 - `stack.csv` 以球芯表面顶点的均值近似球心，按 8.68 m 的壶口高度统计球心数量。单独跟踪首批 9 颗球的球芯竖直跨度与触须弯曲。此处只按球心高度计数，无法证明整颗球都在壶内。
 - 没有同一球上各触须间的自碰撞。离散代理和有限刚度允许局部穿插。玻璃的阴影光线使用带色透射近似，触须根部到末端的渐变绑定在网格顶点上。主场景仅在渲染时有限细分一级，关闭极限曲面计算以降低内存占用。
 
-## 本机结果
+## 基线结果
 
 RTX 4070 SUPER 12 GB、32 GB 内存、Blender 4.5.9。两次均烘焙 216 颗球、900 帧，逐帧通过 Blender 缓存校验。累计 899,640 个物理顶点、1,105,920 个四面体、69,120 根触须。下表取第 900 帧，最小 J 统计整个序列。
 
